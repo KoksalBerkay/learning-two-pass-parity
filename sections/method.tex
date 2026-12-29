@@ -1,0 +1,129 @@
+\section{Architecture, exact marginalization, and period selection}
+\label{sec:method}
+
+Separating arithmetic representability from optimization requires an architecture whose addressing step is discrete yet whose training objective remains smooth. The model below retains two causal attention passes over frozen input memory, restricts each symbol's latent address mass to a four-element discrete palette, and marginalizes exactly over shared lexical mass tables (and, in Section~\ref{sec:method-period}, over candidate bucket periods).
+
+\subsection{Task and learned parameters}
+\label{sec:method-task}
+An input is a word $x=(x_1,\ldots,x_n)$ over a finite vocabulary $\mathcal V$ of size $V$, paired with a single terminal label $y\in\{0,\ldots,K-1\}$. In the primary parity studies ($K=2$), the literal binary task uses $V=2$ and $y=\sum_i x_i\bmod 2$. The hidden-role (opaque) task uses $V=16$ and an unobserved balanced Boolean role map $\rho:\mathcal V\to\{0,1\}$ (four \emph{active} symbols with $\rho_v=1$ and four \emph{inactive} symbols with $\rho_v=0$, independently permuted within each of two eight-symbol blocks—a stratified balance convention analyzed in Appendix~\ref{sec:sparse-signal}), with target $y=\sum_i \rho_{x_i}\bmod 2$. In the periodic-transfer studies of Section~\ref{sec:transfer}, $y$ is either a modular sum $\sum_i \rho_{x_i}\bmod K$ ($K\in\{2,3,4,5,7\}$) or a hidden binary coloring $F(\sum_i m^*_{x_i}\bmod 12)$ of twelve phases for an unobserved teacher mass table $m^*:\mathcal V\to\{1,2,3,4\}$. In every neural experiment, the learner sees only raw tokens and one terminal label per word, with no role, prefix, or intermediate-state supervision.
+
+For each symbol $v\in\mathcal V$, introduce a categorical distribution over the four positive masses
+\begin{equation}
+  m_v\in\{1,2,3,4\},\qquad
+  p_{v,a}=\frac{\exp(\eta_{v,a})}{\sum_{b=1}^{4}\exp(\eta_{v,b})},
+  \quad a\in\{1,2,3,4\}.
+  \label{eq:mass}
+\end{equation}
+The $4V$ unconstrained real logits $\eta$ are initialized independently near zero. One draw of $m_v$ assigns the same mass to \emph{every occurrence} of symbol $v$ in the word; uncertainty is over a shared lexical table rather than independent per-token draws. At deployment, inference selects the deterministic row-wise mode $\widehat m_v=\arg\max_a p_{v,a}$ (breaking ties toward the smallest index) together with the final learned reader, without code search or held-out checkpoint selection.
+
+\subsection{Two attention passes and ordinary bucket readers}
+\label{sec:method-architecture}
+For a fixed mass table $m$, write $S=\sum_{i=1}^{n}m_{x_i}$ and $R=n/S\in[1/4,1]$. At the terminal query position $n$, the first attention pass uses keys $\log m_{x_i}$ and reciprocal values $1/m_{x_i}$ (the \emph{reciprocal value tie}), returning the inverse mean mass exactly:
+\begin{equation}
+  \sum_{i=1}^{n}\frac{m_{x_i}}{S}\,\frac{1}{m_{x_i}}=R.
+  \label{eq:first-hop}
+\end{equation}
+The second pass forms a Gaussian positional address centered at $c=S/4$,
+\begin{equation}
+  P_i=\frac{\exp\{-12R(i-c)^2\}}{\sum_{j\in\mathcal I_n}\exp\{-12R(j-c)^2\}},
+  \qquad i\in\mathcal I_n,
+  \label{eq:pointer}
+\end{equation}
+where $\mathcal I_n=\{1,\ldots,n\}$ in the unguarded model and $\mathcal I_n=\{0,1,\ldots,n\}$ when the left boundary site $i=0$ is added (Section~\ref{sec:guard}). Dividing $S$ by the maximum mass $4$ keeps $c=S/4\in[n/4,n]$ inside the sequence $[1,n]$ for every word except $n=S=3$, while the precision $12R\ge 3$ enforces a length-independent Gaussian decay floor. Moreover, because $RS=n$, completing the square cancels $S$ from the linear term and leaves an exact integer cross-coefficient:
+\[
+  -12R(i-S/4)^2 = -12Ri^2 + 6ni - 12R(S/4)^2.
+\]
+The last term is independent of $i$ and drops out of the softmax, so the second pass requires only $R$, the endpoint position $n$, and fixed linear and quadratic positional coordinates, with no division by $R$ inside the score computation. Both passes share one dot-product/softmax/value head over frozen input memory (Section~\ref{sec:compilation}).
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{architecture.pdf}
+\caption{Structured training and fixed-pass deployment, illustrated for the $L=3$ permutation-invariant parity model (\texttt{set8}). The dynamic program computes the exact expectation of per-table endpoint losses over all $4^V$ shared mass tables. Inference deploys the deterministic MAP table $\widehat m$ across two frozen-memory passes; the general-$L$ ordered variant of~\eqref{eq:rel-log} replaces the symmetric pool and $R$ skip with clipped relative log coordinates over $L$ ordered buckets.}
+\label{fig:architecture}
+\end{figure}
+
+Fix a bucket period $L\ge3$. The second pass outputs the $L$-dimensional periodic bucket vector
+\begin{equation}
+  e_i=\mathbf e_{i\bmod L},\qquad
+  z=\sum_{i\in\mathcal I_n}P_i e_i\in\Delta^{L-1},
+  \qquad z_b=\sum_{i\in\mathcal I_n:\,i\bmod L=b}P_i,
+  \label{eq:bucket-values}
+\end{equation}
+where $\mathbf e_b$ is the $b$th standard basis vector. I study two continuous readout families on top of these ordinary attention values:
+
+\begin{enumerate}
+\item \textbf{Permutation-invariant parity reader (\texttt{set8}, $L=3$).} Following Deep Sets~\citep{Zaheer2017}, center $R$ at $r_0=0.60$ and define
+\begin{align}
+  \phi_j(z)&=\frac13\sum_{b=0}^2\tanh\!\left(u_j(3z_b-1)+d_j\right),
+      \quad j=1,\ldots,8,\\
+  v(z,R)&=\big(\phi_1(z),\ldots,\phi_8(z),2(R-r_0)\big)^\top,\\
+  \ell_\psi(z,R)&=\omega^\top\tanh(A^\top v(z,R)+a)+b,
+  \label{eq:set-reader}
+\end{align}
+with learned $\psi=(u,d,A,a,\omega,b)$ ($u,d\in\mathbb R^8$, $A\in\mathbb R^{9\times16}$, $a,\omega\in\mathbb R^{16}$, $b\in\mathbb R$). This model has $193+4V$ trainable scalars ($201$ for $V=2$; $257$ for $V=16$), excluding fixed positional and reciprocal-tie structure.
+
+\item \textbf{Ordered relative-log reader (general $L\ge3$).} Keeping the bucket order and rescaling log weight ratios by $\alpha=12R$ with $z_*=\max_b z_b$, define
+\begin{equation}
+  x_b^{(L)}=1-2\min\!\left\{1,\,\frac{\log(z_*/z_b)}{\alpha}\right\}\in[-1,1],
+  \qquad b=0,\ldots,L-1,
+  \label{eq:rel-log}
+\end{equation}
+with saturated value $-1$ when $z_b=0$. Heuristically, because $P_i\propto e^{-\alpha(i-c)^2}$ is dominated by the site closest to $c$ in each bucket, $\log(z_*/z_b)/\alpha$ cancels the length-dependent sharpness $\alpha=12R$ and approximates the excess squared distance $d_b$ of bucket $b$ relative to the winning bucket. A single-hidden-layer MLP with $48$ $\tanh$ units maps $x^{(L)}\in[-1,1]^L$ to $K$ class logits, using $4V+(L+K+1)\cdot 48 + K$ trainable scalars (e.g., $256+49K$ for $V=16, L=3$), with no phase index and no separate $R$ channel.
+\end{enumerate}
+
+\paragraph{Worked example.}
+Take the binary word $x=(0,1,0)$ ($n=3$, odd parity) under the compatible mass table $(m_0,m_1)=(4,3)$ with $L=3$. Pass~1 computes $S=4+3+4=11$ and $R=3/11$, so $\alpha=36/11\approx 3.27$ and the Pass-2 center is $c=S/4=2.75$ (phase $11\bmod 12$). The positions $i=1,2,3$ have squared distances $3.0625, 0.5625, 0.0625$ from $c$, placing weights in buckets $1,2,0$ proportional to $e^{-3\alpha}, e^{-\alpha/2}, 1$. Hence $z_0\approx 0.837$, $z_2\approx 0.163$, $z_1\approx 4.5\times10^{-5}$, and rescaling by $\alpha$ gives $x^{(3)}\approx(1,\,-1,\,0)$—the phase-$11$ prototype in Figure~\ref{fig:proto}.
+
+\subsection{Exact categorical expected terminal loss}
+\label{sec:method-dp}
+Let $L_y(s)=\log\sum_{c=0}^{K-1}\exp(s_c)-s_y$ denote cross-entropy loss on class logits $s\in\mathbb R^K$ (reducing to $\log(1+e^\ell)-y\ell$ for a scalar binary logit $\ell$). For a minibatch $\mathcal B$, training minimizes the expected per-table terminal loss
+\begin{equation}
+  \mathcal J(\eta,\psi;\mathcal B)=
+  \frac{1}{|\mathcal B|}\sum_{(x,y)\in\mathcal B}\mathbb E_{m\sim\prod_{v\in\mathcal V}p_v}
+      \left[L_y\!\left(\ell_\psi(z(x;m),R(x;m))\right)\right].
+  \label{eq:expected-bce}
+\end{equation}
+This objective is smooth in $(\eta,\psi)$ and avoids both straight-through bias and high-variance table sampling, while preserving parameter sharing across repeated occurrences of each symbol.
+
+Although there are $4^V$ mass tables, equal-length words interact with the reader solely through their total mass $S=n+e$, where $e\in\{0,\ldots,3n\}$. Writing $k_v=\#\{i:x_i=v\}$, the distribution of $e$ under $p$ is given by the coefficients of the generating polynomial
+\begin{equation}
+  \mathcal P_x(X)=\prod_{v:k_v>0}\left(\sum_{a=1}^{4}p_{v,a}X^{(a-1)k_v}\right).
+  \label{eq:generating-poly}
+\end{equation}
+Ordering the $D_x$ observed symbol types as $v_1,\ldots,v_{D_x}$, the forward recurrence $F_0(e)=\mathbb 1_{e=0}$,
+\begin{equation}
+ F_j(e)=\sum_{a=1}^4p_{v_j,a}F_{j-1}\!\left(e-(a-1)k_{v_j}\right),
+ \label{eq:forward-dp}
+\end{equation}
+with $F_{j-1}(\cdot)=0$ outside $\{0,\ldots,3n\}$, produces the exact mass distribution $F_{D_x}$ in $O(4nD_x)$ time and $O(nD_x)$ memory. Because the reader is evaluated once on the $3n+1$ possible totals at length $n$, let $\lambda_{D_x}(e)$ be the word's loss at $S=n+e$. Interpreting $\lambda_j(e)$ as the conditional expected loss given prefix excess mass $e$ after processing symbols $v_1,\ldots,v_j$, and writing $t_{j,a}=(a-1)k_{v_j}$, reverse accumulation
+\[
+ g_{v_j,a}^{(x)}=\sum_e F_{j-1}(e)\lambda_j(e+t_{j,a}),\qquad
+ \lambda_{j-1}(e)=\sum_{a=1}^4 p_{v_j,a}\lambda_j(e+t_{j,a}),
+\]
+with $g_{v,a}^{(x)}=0$ for absent symbols ($k_v=0$), gives $\partial \mathbb E_m[L_y]/\partial p_{v,a}=g_{v,a}^{(x)}$. Averaging over the batch yields exact gradients with respect to $\eta$:
+\begin{equation}
+  \frac{\partial\mathcal J}{\partial\eta_{v,a}}
+  =p_{v,a}\left(g_{v,a}-\sum_{b=1}^4p_{v,b}g_{v,b}\right),
+  \label{eq:category-adjoint}
+\end{equation}
+while reader gradients are the $F_{D_x}$-weighted cross-entropy derivatives.
+
+\subsection{Discrete period selection by exact joint marginalization}
+\label{sec:method-period}
+To test whether the bucket period itself can be selected from terminal labels rather than fixed in advance, introduce a finite candidate set $\mathcal L$ (in Section~\ref{sec:period-study}, $\mathcal L=\{3,5\}$) with categorical logits $\gamma\in\mathbb R^{|\mathcal L|}$ and probabilities $q_L=\softmax(\gamma)_L$. Let $\mathcal L_L(\eta_L,\psi_L;\mathcal B)$ denote the exact expected terminal loss~\eqref{eq:expected-bce} of candidate period $L$ evaluated by~\eqref{eq:forward-dp}. I compare two joint parameterizations trained on the exact same terminal-label tapes:
+
+\begin{itemize}
+\item \textbf{Shared-table mixture.} One shared mass-logit table $\eta$ and per-period readers $\{\psi_L\}_{L\in\mathcal L}$ minimize $\mathcal J_{\mathrm{shared}}(\gamma,\eta,\{\psi_L\})=\sum_{L\in\mathcal L}q_L\,\mathcal L_L(\eta,\psi_L;\mathcal B)$. Exact differentiation gives
+\begin{equation}
+  \frac{\partial\mathcal J_{\mathrm{shared}}}{\partial\gamma_L}
+  =q_L\Big(\mathcal L_L-\sum_{L'\in\mathcal L}q_{L'}\mathcal L_{L'}\Big),
+  \label{eq:period-grad}
+\end{equation}
+while each branch reader gradient is weighted by $q_L$ and the lexical gradient combines branches as $\sum_L q_L g^{(L)}$.
+\item \textbf{Parallel-branch mixture (non-starving).} Each candidate $L\in\mathcal L$ maintains its own $(\eta_L,\psi_L)$ updated by its unweighted expected-loss gradient $\nabla_{(\eta_L,\psi_L)}\mathcal L_L$ on every step, while $\gamma$ still follows~\eqref{eq:period-grad}. Decoupling the branch updates prevents a fast-converging incompatible period from starving the gradient of a higher-capacity branch before that branch aligns its lexical table.
+\end{itemize}
+At deployment, both variants deterministically select $\widehat L=\arg\max_{L\in\mathcal L}q_L$ together with that branch's MAP mass table and reader weights.
+
+\subsection{Primary training protocols}
+\label{sec:method-data}
+Every neural fit uses 1,500 Adam updates ($\beta_1=0.9$, $\beta_2=0.999$, $\epsilon=10^{-8}$, learning rate $0.01$ for structured models; $0.003$ with unit gradient-norm clipping for unconstrained dense, GRU, Transformer, and pooled baselines) on 40 words per batch (60,000 terminal labels), with one length drawn uniformly from $\{3,\ldots,40\}$ per batch. Literal binary parity uses independent $\mathrm{Bernoulli}(1/2)$ bits (plus a mixed-rate $\mathrm{Unif}[0,1]$ control). For 16-symbol opaque tasks, the primary input-only sampler draws a fresh symbol subset per word of size $3,4,8,16$ across four equal 375-update stages, so early words frequently contain a single odd-multiplicity symbol and amplify the role gradient (Appendix~\ref{sec:sparse-signal}); full-alphabet IID, constant-3 support, and symmetric $\mathrm{Dirichlet}(2/16)$ samplers serve as controls. Among the symmetric readout candidates tested during development, \texttt{set8} was fixed as the primary parity model before generating the twelve fresh binary and twelve fresh opaque confirmation seeds.

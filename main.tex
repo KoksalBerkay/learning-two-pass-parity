@@ -1,0 +1,119 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,graphicx,tabularx,array}
+\usepackage{microtype,xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+\hypersetup{pdftitle={Certified Length Generalization for Parity and Periodic Functions with Two Attention Passes},pdfauthor={K\"oksal Berkay Denkta\c{s}},pdfsubject={Length generalization in two-pass attention models},pdfkeywords={parity, looped transformers, exact marginalization, interval certification, period selection}}
+\graphicspath{{figures/}}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\BCE}{BCE}
+\DeclareMathOperator{\supp}{supp}
+\newcommand{\R}{\mathbb R}
+\newcommand{\N}{\mathbb N}
+\newcommand{\E}{\mathbb E}
+\newcommand{\ind}{\mathbf{1}}
+\title{\textbf{Certified Length Generalization for Parity and Periodic Functions with Two Attention Passes}}
+\author{K\"oksal Berkay Denkta\c{s}\\[-1pt]\small ORCID: \href{https://orcid.org/0009-0008-9261-1007}{0009-0008-9261-1007}}
+\date{December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+I study which periodic functions a shallow attention model can learn from short terminal-labelled words and compute reliably at every length $n\ge3$. In a structured two-pass attention model over frozen memory, each symbol carries a discrete mass in $\{1,2,3,4\}$: the first query computes the inverse mean mass, the second attends around one quarter of the total mass over $L\ge3$ periodic position buckets, and a continuous reader outputs the class scores. For any target that colors a finite-group word product, I prove an exact uniform-margin characterization: ordered continuous readers compute precisely those targets that factor through the total mass modulo $4L$, whereas permutation-invariant readers retain only three folded phase classes. I also prove an exact parity congruence criterion and a pigeonhole obstruction imposed by the four-value mass palette. For ordered readers, clipped relative log coordinates and a single left boundary position collapse every word of length $n\ge3$ into $4L$ prototype boxes with length- and $L$-independent bounds; this geometry explains short-word boundary failures and repairs them without changing any learned weights. Training solely from terminal labels on lengths $3$--$40$ by exact generating-polynomial marginalization over shared discrete masses produces models with all-length ($n\ge3$) interval certificates in exact real arithmetic. Certified models cover binary and hidden-role parity (where matched two-layer causal Transformers fail to generalize under the same protocol), modular sums and hidden phase patterns, tasks separating $L=3$ from $L=5$, and learned period selection over $L\in\{3,5\}$. Finally, an explicit counterexample for rounded binary64 parameters separates exact-real certificates from floating-point execution, and a Lean~4 development verifies the discrete algebraic core and all certified discrete phase tables.
+\end{abstract}
+
+\section{Introduction}
+A neural parity learner can score 100\% on thousands of long test words and still fail on a word of length three. In a family of two-pass attention models studied here, fourteen trained networks fail solely on length-three inputs whose symbols all receive mass one; adding a single boundary position ($i=0$) to the second attention scan repairs all fourteen without changing a single learned weight. Why does one boundary position matter, which periodic functions can this two-pass mechanism represent and learn from terminal labels alone, and where do exact-real certificates separate from finite floating-point execution?
+
+Explicit attention constructions solve parity \citep{ChiangCholak2022,Kozachinskiy2026,Xie2026}, yet gradient-based training and unbounded length extrapolation remain distinct obstacles \citep{HahnRofin2024,Elsayed2026}. I study a structured two-pass attention family in which representation, optimization, certification, and numerical precision can be analyzed cleanly. Each vocabulary symbol receives a discrete mass $m_v\in\{1,2,3,4\}$ shared across all occurrences in a word, and a continuous readout is trained purely from one terminal label per word on lengths $3$--$40$. Two endpoint queries read frozen input memory: the first returns the reciprocal mean mass $R=n/S$ (with $S=\sum_{i=1}^n m_{x_i}$), and the second concentrates near position $c=S/4$ over $L\ge3$ periodic position buckets $i\bmod L$. Because equal-length words interact with the readout solely through $S$, training marginalizes exactly over all $4^V$ shared mass tables (for vocabulary size $V$) in polynomial time via a generating-polynomial dynamic program, and extends to exact joint marginalization over candidate bucket periods $L\in\{3,5\}$.
+
+Two geometric mechanisms govern what survives these two passes. First, for any target that colors a word product in a finite group $G$, padding two words by multiples of $4L|G|$ copies of one symbol equalizes $R$ while preserving both the group product and $S\bmod 4L$, driving the second-pass weights to a common lattice Gaussian profile. Conversely, for $L\ge3$, the peak bucket weight separates integer, half-integer, and quarter-integer centers into disjoint bands, and bucket ranks orient the phase. Together these yield an exact characterization for arbitrary finite-group targets: ordered continuous readers decode with a uniform margin if and only if the target factors through $S\bmod 4L$, while permutation-invariant readers collapse the $4L$ phases to three folded classes (Theorem~\ref{th:capacity}). Specializing to four-mass parity gives an exact congruence test (Theorem~\ref{th:palette}) that separates mass-table failures from readout failures across 240 trained models. Proposition~\ref{prop:risk-gap} adds a population-risk collision floor and a pigeonhole obstruction showing that a $B$-mass palette cannot represent any surjective additive $\mathbb Z/K\mathbb Z$ task with $B<K$, regardless of $L$. Second, rescaling log bucket-weight ratios by $12R$ cancels $R$ and recovers the squared-distance offset of each bucket from $c=S/4$. With one added left boundary position ($i=0$), every word of length $n\ge3$ lands inside one of $4L$ fixed prototype $\ell_\infty$-boxes of radius $1/5000$ (or $1/50$ under second-pass score perturbations up to $1/100$), independent of both $n$ and $L\ge3$ (Theorem~\ref{th:guard}). Without $i=0$, $n=S=3$ aliases exactly onto phase $4$. This single alias accounts for all 14 unguarded failures and their zero-retraining repair.
+
+Outward-rounded interval certification verifies trained models in exact real arithmetic over all lengths $n\ge3$ using two matched verifiers: finite-window MPFR/Decimal adaptive bisection over $R$ for the permutation-invariant parity reader (\texttt{set8}), and direct evaluation on the $4L$ prototype boxes for ordered relative-log readers. On 60,000 terminal labels from fixed training datasets (tapes), \texttt{set8} certifies 12/12 binary and 12/12 hidden-role (opaque) 16-symbol parity models, whereas matched two-layer causal Transformers (Pre-LN, 2 heads, sinusoidal APE) and dense two-loop baselines fail 12/12. Under the same tapes, a gated 1-layer GRU fails 12/12 on binary parity but learns the sparse-support opaque task on 8/12 seeds at $\Theta(n)$ sequential depth without formal certification. Beyond parity, ordered $L=3$ models certify 40/40 pre-specified positive tasks (0/8 modulo-5 controls), and paired 40-tape experiments establish an exact $L=3$ vs.\ $L=5$ double dissociation while verifying the five-role pigeonhole failure. On those same tapes, non-starving joint marginalization over $L\in\{3,5\}$ certifies 32/32 positive models (automatically choosing $L=3$ on modulo 3 and $L=5$ on modulo 5) while failing 8/8 modulo-7 controls. Finally, compiling the parity models into a width-14 shared attention head exposes the gap between exact-real certificates and finite precision: literal FP32 dot products fail already at length $4{,}096$, and rounding $1/3$ to IEEE binary64 induces an analytic wrong-sign witness at length $6{,}004{,}799{,}503{,}160{,}661$. Thirty declarations in Lean~4—covering the discrete algebraic core and all 257 exported records across $4L\in\{12,20\}$ phases—verify under standard axioms only.
+
+The scope of these results is explicit: the mass palette, inverse-mean query structure, and quadratic score channel are built in, an explicit integer sum reproduces the first pass algebraically, and classical linear or automata learners need far fewer terminal labels (18--161 vs.\ 60,000). The paper isolates how discrete addressing, exact marginalization, and boundary geometry enable certified all-length extrapolation inside a shallow attention computation.
+
+\paragraph{Organization.} Section~\ref{sec:method} defines the two-pass architecture, generating-polynomial marginalization, and discrete period selection. Section~\ref{sec:capacity} proves the capacity, parity-criterion, general-$L$ boundary, population-risk, and active-identification results. Section~\ref{sec:certcompile} describes outward-rounded certification, the width-14 compilation, and the FP32/FP64 precision boundary. Section~\ref{sec:experiments} reports the parity studies, standard Transformer/GRU baselines, and table-vs.-reader error decomposition. Section~\ref{sec:transfer} presents the symmetric transfer failure, single-site boundary intervention, $L=3$ replication, $L=3$ vs.\ $L=5$ double dissociation, and learned period selection. Sections~\ref{sec:discussion}--\ref{sec:conclusion} discuss limitations and conclude. Appendices~\ref{sec:dense} and~\ref{sec:mechanism} analyze optimization obstructions in the dense comparison model and the sparse-support training signal.
+
+\section{Related Work}
+\paragraph{Expressivity and learning.} \citet{Hahn2020} proved fundamental limitations of hard-attention and bounded-Lipschitz soft-attention Transformers on parity, and \citet{MerrillSabharwal2023} placed log-precision Transformers inside uniform $\mathrm{TC}^0$; see \citet{Strobl2024} for a formal-language survey. \citet{ChiangCholak2022} construct a two-layer parity Transformer using length-dependent positions. \citet{Kozachinskiy2026} rule out one layer in their model and give a causal-compatible four-layer construction with length-independent positions. \citet{Xie2026} study expressivity of recurrent-depth models with frozen or contextualized key/value caches: their Proposition~3 gives two-loop frozen-memory parity with length-dependent positional encodings, while their Theorem~3 uses length-independent encodings in the contextualized model. Here the endpoint reads frozen memory twice with fixed functions of $i$ (including $i^2$) and a nonlinear readout. Sensitivity and the geometry of exact-solution sets help explain why representable programs can be difficult to learn \citep{HahnRofin2024,ZhuChiang2026}, and \citet{Kover2026} analyze low-sensitivity inputs under random initialization. The ALTA compiler constructs length-invariant algorithms to study their learning \citep{Shaw2025}, and decompilation methods extract RASP programs from trained Transformers \citep{Huang2026}. Here I start from a structured counting family, learn its unknown discrete parameters and readout from terminal labels, and certify the deployed real-arithmetic network over all lengths.
+
+\paragraph{Iterative and recurrent models.} \citet{Fan2025} achieve strong length generalization by adapting the loop count to input length. \citet{ZhangRLT2026} report perfect parity accuracy at length 256 across three seeds of RLT-1 splits trained on length at most 40 with terminal labels; their recurrent path scales with sequence length rather than a fixed two-pass budget. \citet{VanRossemSaxe2025} analyze finite-automaton emergence in streaming parity controllers, \citet{Brandoit2026} obtain length-independent state tracking via scan-compatible transitions, and \citet{Ito2026} design tiny recurrent Transformers whose iteration count matches circuit depth. \citet{Elsayed2026} document a wide gap between hand-authored and gradient-trained looped Transformers, showing that representability does not guarantee reliable extrapolation.
+
+\paragraph{Automata and length generalization.} \citet{Liu2023} characterize shallow Transformer simulations of finite automata, and \citet{Zhou2024} link length generalization to concise length-invariant RASP-L programs. \citet{YangChiang2024} introduced C-RASP and temporal counting logic for causal softmax Transformers, \citet{Huang2025} formalized identifiability in the limit for length generalization, and \citet{Yang2026} characterized regular languages in C-RASP via algebraic decomposition over $(\mathbb Z,+)$. The capacity theorem here fixes a distinct quadratic-address Gaussian representation with a reciprocal value tie and characterizes uniform-margin continuous decoding over finite-group targets. The active-identification bound adapts classical distinguishing-continuation techniques from finite-state testing \citep{Chow1978} and active automata learning \citep{Angluin1987}.
+
+\paragraph{Discrete choices, structured gradients, and verification.} Transformer Programs learn categorical circuit choices compilable into discrete programs \citep{Friedman2023}. Neuro-symbolic frameworks such as DeepProbLog marginalize latent discrete choices from aggregate labels \citep{Manhaeve2018}, and differentiable dynamic programming trains structured models via exact expectations \citep{MenschBlondel2018}. The permutation-invariant parity readout follows Deep Sets \citep{Zaheer2017}, and outward-rounded interval certification parallels interval bound propagation in neural verification \citep{Gowal2018}. The contribution here is coupling exact generating-polynomial marginalization over shared lexical tables (and candidate periods) to a two-pass counting-address computation, with formal all-length certification at fixed learned weights.
+
+\input{sections/method}
+\input{sections/capacity}
+\input{sections/theory}
+\input{sections/experiments}
+\input{sections/transfer}
+
+\section{Discussion and limitations}
+\label{sec:discussion}
+
+The theoretical and empirical findings isolate four distinct ingredients behind certified length extrapolation in this model family. Address geometry governs what arithmetic information survives two passes (Theorem~\ref{th:capacity}), and categorical mass selection opens measure-positive regions of compatible tables where continuous addressing meets an exact-rationality obstruction (Propositions~\ref{prop:rationality}--\ref{prop:analytic-obstruction} and Appendix~\ref{sec:dense}). In addition, exact polynomial marginalization eliminates conditional table-sampling variance, while sparse word supports supply role-aligned gradients when token identities are opaque (Appendix~\ref{sec:mechanism}).
+
+\paragraph{Architectural scope and open questions.}
+The experiments vary the target function inside a structured periodic attention family whose mass palette $\{1,2,3,4\}$, reciprocal value tie, quadratic score law, and relative log rescaling are engineered priors rather than unconstrained Transformer layers. Section~\ref{sec:period-study} shows that the bucket period $L$ itself need not be fixed in advance, as exact joint marginalization selects between $L=3$ and $L=5$ from terminal labels alone, but the candidate set $\mathcal L$ and the periodic carrier family remain prescribed. I do not know how to learn both the quadratic address geometry and arbitrary periods from unconstrained dense parameters without losing all-length certification; closing that gap remains an open problem. All tasks studied here are noiseless, and Theorem~\ref{th:capacity} addresses finite-group targets rather than arbitrary nonregular languages.
+
+\paragraph{Computational, precision, and statistical scope.}
+Section~\ref{sec:resource-limit} quantifies the classical sample-complexity and latency ceilings for direct algebra and linear/automata solvers. Section~\ref{sec:opaque-results} shows that $\Theta(n)$ gated recurrence (GRU) learns opaque parity on most seeds from the same sparse-support tape, whereas constant-depth standard Transformers fail across all runs under the same training protocol. Exact-real interval certificates apply strictly to deployed MAP models with mathematical reciprocals and exponentials; rounded exports and low-precision dot products fail at finite lengths (Section~\ref{sec:precision}). Finally, all protocols, seeds, and acceptance criteria were fixed before running their corresponding confirmation trials, and no failing run is omitted. Under an independent Bernoulli model per study, 12/12 certified runs give an exact two-sided 95\% binomial interval of $[0.735,1]$; this measures finite-population reliability rather than a probability-one convergence theorem for Adam.
+
+\section{Conclusion}
+\label{sec:conclusion}
+Keeping the order of $L\ge3$ periodic attention buckets preserves a $4L$-state cyclic channel that permutation-invariant pooling collapses to three folded classes. Pairing this channel with clipped relative log coordinates and a single left boundary site reduces all-length verification to $4L$ prototype boxes, explains and repairs every unguarded length-three failure at fixed weights, yields an exact $L=3$ vs.\ $L=5$ double dissociation, and allows exact joint marginalization to select the bucket period $L\in\{3,5\}$ from terminal labels alone. Extending certified learning beyond discrete candidate palettes and periods to unconstrained attention remains open.
+
+\section*{Artifacts and verification}
+All training code, frozen protocols, checkpoints, interval verifiers, Lean~4 proofs, and replay scripts run on CPUs only and are released under \href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0}. The frozen archives \nolinkurl{two-pass-parity-cpu-evidence-v1.zip} and \nolinkurl{two-pass-parity-supplement-v1.zip} store the primary parity studies and supplementary length, symmetric-transfer, and precision records, audited by \nolinkurl{VERIFY_RELEASE.py}, \nolinkurl{SHA256SUMS}, \nolinkurl{check_codes.py} (Section~\ref{sec:table-reader}), and \nolinkurl{verify_portable.py}. The ordered-reader, boundary, pre-specified holdout (\nolinkurl{transfer/holdout.md}), general-$L$ double-dissociation and pigeonhole (\nolinkurl{transfer/period/}), learned-period, and standard GRU/Transformer baseline (\nolinkurl{transfer/baselines.py}) suites reside in \nolinkurl{transfer/}; the formal development resides in \nolinkurl{lean/}.
+
+\paragraph{Numerical consistency checks.}
+Independent implementation checks confirm exact agreement between the analytic formulas and numerical code. Exhaustive enumeration matches the discrete-code DP gradient to within $5.6\times10^{-17}$ ($V\in\{2,3,4\}$) and the joint $(L,m)$ DP gradient over all $2\cdot 4^4=512$ states ($V=4$) to within $6.7\times10^{-16}$ across $K\in\{2,3,4,5,7\}$, while centered directional finite differences match analytic backpropagation within $9\times10^{-12}$ (DP), $1.3\times10^{-10}$ (GRU and 2-layer Transformer baselines), and $3.5\times10^{-11}$ (dense native model). An exhaustive 16-table binary replay reproduces identical MAP masses and scalar weights within $4.38\times10^{-14}$, and the width-14 compiled FP64 graph matches the structured calculation across 61,380 finite evaluations with zero sign differences and max logit discrepancy $<9\times10^{-11}$. Finite evaluation of Theorem~\ref{th:guard} over $3\le n\le 60$ (5,539 reachable $(n,S)$ states per $L$) yields maximum $\ell_\infty$ prototype error $6.945\times10^{-5}$ ($L=3$), $1.648\times10^{-11}$ ($L=4$), and $2.220\times10^{-16}$ ($L\in\{5,6,7\}$), and direct teacher-averaged enumeration verifies~\eqref{eq:role-gradient}--\eqref{eq:balanced-moment} in Appendix~\ref{sec:sparse-signal} to within $1.95\times10^{-16}$.
+
+\paragraph{Formal verification.}
+Run \texttt{sh lean/check.sh} with Lean~4.31.0 and the Mathlib revision pinned in \nolinkurl{lean/lakefile.toml}. The core theory module is \nolinkurl{lean/Phase.lean} (namespace \texttt{Phase}); the export checks (\nolinkurl{transfer/export.py} and \nolinkurl{transfer/export_period.py}) verify exact winners and interval-certified prototype decisions against the stored JSON records and match \nolinkurl{lean/Fitted.lean} (148 records, phase count $P=4L=12$) and \nolinkurl{lean/PeriodFitted.lean} (109 records, $P\in\{12,20\}$). All 30 audited declarations depend exclusively on Lean's three standard foundational axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}).
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Result & Formal scope in \texttt{Phase} unless specified\\
+\midrule
+Prop.~\ref{prop:rationality}, Thm.~\ref{th:palette} & Arithmetic necessity on paper. \texttt{bandGap}, \texttt{edgeGap} verify peak-band separation; \texttt{fourMassParity} verifies the congruence-to-folded-phase parity map.\\
+Thm.~\ref{th:capacity} & \texttt{groupPadNeutral} verifies finite-group padding neutrality; \texttt{collision}, \texttt{sameLabel}, \texttt{factors} derive necessity from coalescing sequences; \texttt{commute}, \texttt{periodExponent}, \texttt{symmetricSquare}, \texttt{noFive}, \texttt{noThreeMod20}, \texttt{noSevenMod12Or20} give algebraic obstructions. Analytic padding limits and sufficiency are on paper.\\
+Thm.~\ref{th:guard} & \texttt{edgeOnly}, \texttt{relativeBound}, \texttt{unperturbedRadius}, \texttt{robustRadius}, \texttt{separated}, \texttt{disjoint}. Gaussian tail and log-error premises are derived on paper.\\
+Prop.~\ref{prop:risk-gap} & \texttt{collisionRiskLowerBound} proves the $2\min(w_u,w_v)\log 2$ Bayes floor; \texttt{pigeonholeMassObstruction} proves the length-3 equal-mass collision for $B<K$. Zero-risk scaling is on paper.\\
+Prop.~\ref{prop:identify} & \texttt{anchor}, \texttt{identify} prove uniqueness from trace and substitution equalities. Query accounting is on paper.\\
+Exported records & \texttt{tableSound}, \texttt{validSound}, \texttt{collectionSound}, \texttt{Fitted.allCorrect} (148 records, $P=12$) and \texttt{validPSound}, \texttt{collectionPSound}, \texttt{PeriodFitted.allCorrect} (109 records, $P\in\{12,20\}$) verify all-word correctness conditional on the interval-audited box translation.\\
+Appendix~\ref{sec:dense} & The directional, concentration, and finite-gradient arguments are manuscript proofs.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section*{Use of AI tools}
+OpenAI GPT 6.2 Astra and GPT 6.3 Astra were used substantially across research design, proof development, experiment implementation and execution, Lean formalization, literature checks, and manuscript drafting. Gemini 4 Neon independently reviewed the manuscript, proofs, literature, and reproducibility pipeline, added the population-risk, pigeonhole, general-$L$ double-dissociation, learned-period, and standard GRU/Transformer baseline analyses along with ten additional Lean theorems and exported period records, and edited the exposition. AI systems are not listed as authors.
+
+\begingroup
+\small
+\setlength{\bibsep}{0pt}
+\raggedright
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\endgroup
+\clearpage
+\appendix
+\input{sections/dense}
+\input{sections/mechanism}
+\end{document}

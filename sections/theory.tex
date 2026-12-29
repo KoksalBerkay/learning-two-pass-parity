@@ -1,0 +1,91 @@
+\section{Certification, two-pass compilation, and finite-precision limits}
+\label{sec:certcompile}
+
+Observed accuracy on finite test panels does not establish correctness at arbitrary lengths. Auditing a trained model across all lengths $n\ge3$ requires outward-rounded interval verification in exact real arithmetic, while deploying it as a literal attention network exposes sharp differences between symbolic reciprocals and rounded IEEE floating-point weights.
+
+\subsection{Post-training interval certification}
+\label{sec:cert-verifiers}
+
+All-length correctness of a fitted model is audited independently of its training loss using its deployed MAP mass table $\widehat m$ and its stored floating-point reader coefficients interpreted as exact dyadic rationals (including $r_0=5404319552844595/2^{53}$, the stored binary64 value of $0.60$).
+
+\paragraph{Symmetric parity verifier (\texttt{set8} and parity comparators).}
+First, reachability closes $(0,0)$ under $(s,y)\mapsto((s+\widehat m_v)\bmod 4,\,y\oplus \rho_v)$ across all $v\in\mathcal V$ and checks that every reachable residue carries a unique target bit. The primary MPFR verifier then enumerates all reachable $(n,S,y)$ states for $3\le n<80$ and certifies $n\ge80$ by directed finite-window Gaussian enclosures. Writing $S=4a+r$, since $S\ge n\ge 80$ we have $a\ge 20$, so translating by $a$ places the left edge at $1-a\le -19$ (well beyond $-8$). Retaining indices $-8$ through $\min(8,n-a)$ separates $n-a\in\{0,\ldots,7\}$ from $n-a\ge 8$. For $|j|\ge 9$, $|j-r/4|\ge |j|-3/4$ and $12R\ge 3$, so the omitted unnormalized weight is at most
+\[
+  \frac{2\exp(-3(9-3/4)^2)}{1-\exp(-3)}<2^{-250}.
+\]
+Because $b/(b+c)$ is increasing in $b$ and decreasing in $c$, assigning the entire omitted tail to opposite sides encloses every bucket weight $z_b$. Adaptive bisection over $R$ with outward-rounded MPFR arithmetic ($\exp$, $\tanh$) certifies a model only when every reachable region yields a strictly positive signed-logit lower bound.
+
+A second, independently written 50-digit Decimal symbolic checker verifies the twelve primary opaque \texttt{set8} networks using a cutoff at $n=64$ and window $J=5$. For $n\ge 64$, the right boundary splits into the finite boundary cases $0\le n-a\le J$ and the interior case $n-a>J$. In each boundary case, putting $g=(n-a)-r/4\ge 0$ (so $g\le J=5$ and $n-g=S/4$), the identity $R=n/[4(n-g)]$ restricts $R\in[1/4,\,64/(4(64-g))]$, with omitted tail bound $2\exp(-12R_{\min}J^2)/(1-\exp(-12R_{\min}(2J+1)))$, where $R_{\min}\ge 1/4$ is the lower endpoint of the current $R$-interval. Across all twelve opaque checkpoints, this secondary checker audits 34,953 finite states and 409 unbounded-length interval leaves, recovering a smallest certified signed-logit lower bound above $0.03941$.
+
+\paragraph{General-$L$ ordered relative-log verifier.}
+For any $L\ge3$ and left-guarded relative-log reader (Section~\ref{sec:guard}), Theorem~\ref{th:guard} reduces all lengths $n\ge3$ directly to at most $4L$ prototype boxes of $\ell_\infty$ radius $1/5000$ (or $1/50$ under second-pass score perturbations $|\varepsilon_i|\le 1/100$), with no bisection over $R$. The verifier closes $(0,0)$ under $(s,y)\mapsto((s+\widehat m_v)\bmod 4L,\,(y+\rho_v)\bmod K)$ (or modulo $12$ for hidden binary patterns) and evaluates the two-layer $\tanh$ network over every reachable prototype box using 45-digit outward-rounded Decimal intervals. Only a strictly positive true-minus-rival logit lower bound on every reachable box yields a certificate; failing models are checked by searching reachable short words for a strict counterexample witness.
+
+\subsection{Exact two-pass compilation}
+\label{sec:compilation}
+
+Any deployed discrete-address parity model compiles exactly into one shared dot-product/value attention head over static 14-dimensional input memory, with the register allocation shown in Table~\ref{tab:registers}. In static memory, slot~$0$ holds the phase indicator $\varphi=1$, slot~$1$ holds $\log\widehat m_{x_i}$, slot~$2$ holds $1/\widehat m_{x_i}$, slots~$3$--$4$ hold $(i,i^2)$, slots~$5$--$7$ hold $e_{i\bmod 3}\in\mathbb R^3$, and query/scratch slots~$8$--$13$ start at zero. Across two causal scans, the shared projections implement
+\[
+  Q/\sqrt{d_k}=(\varphi,-12R,6N),\qquad
+  K_i=(\log \widehat m_{x_i},i^2,i),\qquad
+  V_i=(1/\widehat m_{x_i},e_{i\bmod 3}),
+\]
+reading $(\varphi,R,N)$ from query slots $(0,8,9)$ and writing the attention residual solely into scratch slots $(T,J)=(10,11\text{--}13)$. The shared feed-forward block then copies $R\leftarrow T$, $N\leftarrow i$, lags the previous $R$ into query slot~$1$ (reusing the log-mass slot in the evolving query only, while static memory remains untouched), copies $z\leftarrow J$ into query slots~$5$--$7$, retains $i$, and resets $(\varphi,T,J)$ to zero. Because all copied quantities are nonnegative, six ReLU units suffice without an outer feed-forward residual (with $N$ and $i$ sharing a single ReLU on slot~$3$); adding $2d=28$ units to cancel the identity skip gives width~34 in an ordinary outer-residual block.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Exact register map for the width-14 shared two-pass attention compilation. Static key/value memory is frozen across both scans; only the evolving endpoint query state updates after each pass.}
+\label{tab:registers}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Slots & Static memory ($K/V$) & Query after Pass 1 & Query after Pass 2\\
+\midrule
+$0$ & $\varphi = 1$ & $0$ & $0$\\
+$1$ & $\log\widehat m_{x_i}$ & $0$ (lagged $R_0$) & $R_1 = n/S$ (lagged $R$)\\
+$2$ & $1/\widehat m_{x_i}$ & $0$ & $0$\\
+$3$ & $i$ & $n$ & $n$\\
+$4$ & $i^2$ & $0$ & $0$\\
+$5\text{--}7$ & $e_{i\bmod 3}\in\mathbb R^3$ & $z^{(1)}$ (unused) & $z\in\Delta^2$ (Pass-2 buckets)\\
+$8$ & $R=0$ & $R_1=n/S$ & $R^{(2)}$ (unused)\\
+$9$ & $N=0$ & $n$ & $n$\\
+$10$ & $T=0$ (scalar scratch) & $0$ & $0$\\
+$11\text{--}13$ & $J=0\in\mathbb R^3$ (bucket scratch) & $0$ & $0$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pass~1 has $\varphi=1, R=N=0$, so its softmax weights are $\widehat m_{x_i}/S$ and slot~$10$ receives $R_1=n/S$ by~\eqref{eq:first-hop}. After the feed-forward transfer, Pass~2 has $\varphi=0, R=R_1, N=n$, giving scores $-12R_1 i^2+6ni$ whose softmax equals~\eqref{eq:pointer}, while the second feed-forward transfer moves $R_1$ into query slot~$1$ and the Pass-2 bucket vector $z$ into query slots~$5$--$7$. The learned \texttt{set8} classifier reads $(z,R_1)$ from slots~$5$--$7$ and slot~$1$ unchanged, and the hidden role table never enters compilation.
+
+\subsection{Rounded binary64 exports and finite-precision execution}
+\label{sec:precision}
+
+Exact-real certificates do not automatically transfer to rounded floating-point parameter exports or low-precision evaluation. Two complementary results make this boundary concrete.
+
+\paragraph{Analytic counterexample for rounded binary64 exports.}
+In all twelve primary opaque fits, every active symbol selects mass $3$. When the compiled graph exports $1/3$ as a literal IEEE binary64 constant, the stored reciprocal is
+\[
+  \nu=\frac{6{,}004{,}799{,}503{,}160{,}661}{2^{54}}\ne\frac13,
+\]
+while the rounded quadratic and linear query coefficients keep their exact ratio $-2$. On the homogeneous active-symbol word of odd length $n=6{,}004{,}799{,}503{,}160{,}661$, the first pass is uniform with output $\nu$, placing the second-pass Gaussian center at $n/(4\nu)=2^{52}$ (an exact integer) rather than the ideal $3n/4$ (a quarter-integer). Treating the exported binary64 weights as exact rationals and evaluating all subsequent arithmetic in 65-digit outward-rounded intervals certifies a strictly negative logit (between $-8.015$ and $-6.194$) on this odd word for every one of the twelve exported heads.
+
+\paragraph{Finite-precision execution through length 65,536.}
+To test numerical behavior at realistic lengths without modifying any trained weight, I evaluated the twelve frozen binary and twelve frozen opaque \texttt{set8} checkpoints across thirteen lengths from $4{,}096$ to $65{,}536$ (including odd and adjacent even lengths near powers of two, yielding 10,296 binary and 12,480 opaque rows per variant). Each checkpoint was run in NumPy CPU FP32 and FP64 under three algebraically equivalent execution orders: (i) the literal width-14 dense dot-product graph ($-12Ri^2+6ni$), (ii) reciprocal softmax followed by explicitly centered quadratic scores $-12R(i-n/(4R))^2$, and (iii) exact integer summation followed by the same centered scores.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Strict wrong-class counts for the twelve frozen binary and twelve frozen opaque \texttt{set8} checkpoints across thirteen lengths in $[4{,}096,\,65{,}536]$ under three operation orders and two precisions. No tie or nonfinite value occurred.}
+\label{tab:precision-supplement}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Dtype & Execution order & Raw bits & Opaque roles\\
+\midrule
+FP32 & Literal dense dot-product graph & 4,966/10,296 & 6,019/12,480\\
+FP32 & Centered scores after reciprocal softmax & 0/10,296 & 0/12,480\\
+FP32 & Centered scores after integer sum & 0/10,296 & 0/12,480\\
+FP64 & Literal dense dot-product graph & 0/10,296 & 0/12,480\\
+FP64 & Centered scores after reciprocal softmax & 0/10,296 & 0/12,480\\
+FP64 & Centered scores after integer sum & 0/10,296 & 0/12,480\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:precision-supplement} shows a clear operation-order split: every literal FP32 dot-product graph already fails at the smallest tested length ($4{,}096$; 10,985 total errors) due to catastrophic cancellation when subtracting $O(n^2)$ quadratic dot products around the address center. Explicit centering eliminates all observed errors through length $65{,}536$ even in FP32, and literal FP64 shows zero errors across this finite range. Nevertheless, the analytic binary64 counterexample above proves that finite FP64 sweeps still do not imply unbounded-length correctness for rounded exports.

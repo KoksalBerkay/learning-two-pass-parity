@@ -1,0 +1,32 @@
+import Fitted
+import PeriodFitted
+#print axioms Phase.collision
+#print axioms Phase.sameLabel
+#print axioms Phase.factors
+#print axioms Phase.symmetricSquare
+#print axioms Phase.commute
+#print axioms Phase.tableSound
+#print axioms Phase.anchor
+#print axioms Phase.identify
+#print axioms Phase.bandGap
+#print axioms Phase.edgeGap
+#print axioms Phase.validSound
+#print axioms Phase.collectionSound
+#print axioms Fitted.allCorrect
+#print axioms Phase.relativeBound
+#print axioms Phase.robustRadius
+#print axioms Phase.separated
+#print axioms Phase.disjoint
+#print axioms Phase.noFive
+#print axioms Phase.edgeOnly
+#print axioms Phase.unperturbedRadius
+#print axioms Phase.groupPadNeutral
+#print axioms Phase.periodExponent
+#print axioms Phase.fourMassParity
+#print axioms Phase.collisionRiskLowerBound
+#print axioms Phase.noThreeMod20
+#print axioms Phase.noSevenMod12Or20
+#print axioms Phase.pigeonholeMassObstruction
+#print axioms Phase.validPSound
+#print axioms Phase.collectionPSound
+#print axioms PeriodFitted.allCorrect

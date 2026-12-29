@@ -1,0 +1,83 @@
+\section{Diagnosing the learning signal}
+\label{sec:mechanism}
+
+This appendix separates two training-signal effects observed in the investigated model families: gradient variance in the dense native binary model (Section~\ref{sec:variance}) and the role-aligned gradient signal induced by sparse word supports on opaque 16-symbol tasks (Section~\ref{sec:sparse-signal}). All empirical diagnostics here are development-stage probes separate from the confirmatory certification counts in Section~\ref{sec:experiments}, and do not assert a universal optimization lower bound for unrestricted Transformers.
+
+\subsection{Reducing endpoint-gradient variance does not suffice}
+\label{sec:variance}
+
+For a uniformly random binary word $X$ of length $n$, let $W=\sum_{i=1}^n X_i$ denote its Hamming weight and $f_\theta(x)$ its scalar classification logit. Writing $G_\theta(k)=\mathbb E[\nabla_\theta f_\theta(X)\mid W=k]$, the label-correlated tangent satisfies the exact finite-population identity
+\begin{equation}
+  \mathbb E\bigl[(-1)^W\nabla_\theta f_\theta(X)\bigr]
+  =(-1)^n 2^{-n}\Delta^n G_\theta(0),
+  \label{eq:parity-gradient}
+\end{equation}
+where $\Delta$ is the forward difference operator (since the left-hand side is the binomially weighted alternating sum of $G_\theta(k)$). Under binary cross-entropy, one half of~\eqref{eq:parity-gradient} equals the difference between the true-label gradient and the gradient under independent equiprobable random labels.
+
+I enumerated 54,600 per-example gradients across five random initializations of a 900-parameter, width-12, single-head, two-round frozen-memory Transformer over all binary words of odd lengths $n\in\{3,5,7,9,11,13\}$. Adjacent odd lengths did not systematically cancel: only 9 of 25 adjacent pairs had negative cosine similarity between their label-correlated tangents. By contrast, sampling noise was large. Forming antithetic pairs—drawing a uniform word and flipping one uniform random bit, which preserves uniform word marginals and terminal-only labels—reduced the median variance of the full two-example cross-entropy gradient at $n=13$ to $0.0382$ of an equal-cost independent pair (a $26\times$ reduction), and to $0.00835$ for the isolated label-correlated tangent.
+
+To test whether removing this variance rescues the dense native model, I crossed independent vs.\ antithetic batching with static lengths $1$--$16$ vs.\ a four-stage length curriculum (caps $4,8,12,16$) across five seeds per arm (2,048 Adam updates of 64 labels each). As Table~\ref{tab:variance-intervention} reports, median held-out accuracy on lengths $24,32,63,64$ stayed near $50\%$ in all four arms: variance reduction alone did not produce length generalization in this dense family.
+
+\begin{table}[t]
+\centering\small
+\caption{Antithetic-pair variance reduction in the dense two-round native model (median fair-word accuracy over five seeds per arm on lengths $24,32,63,64$).}
+\label{tab:variance-intervention}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Training-length schedule & Independent & Antithetic\\
+\midrule
+Static ($1$--$16$) & 49.61\% & 49.61\%\\
+Curriculum ($4,8,12,16$) & 50.39\% & 50.29\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{How sparse word supports amplify the role signal}
+\label{sec:sparse-signal}
+
+On the opaque 16-symbol parity task, write the hidden role sign as $\xi_j=(-1)^{\rho_j}\in\{-1,+1\}$ ($+1$ for inactive symbols) and let $O(x)=\{j:k_j\text{ is odd}\}$ be the set of odd-multiplicity symbols in $x$. The endpoint parity is $y=(1-\prod_{i\in O(x)}\xi_i)/2$. Whenever $O(x)=\{j\}$ is a singleton, the single terminal label identifies $\xi_j$ directly regardless of all even multiplicities.
+
+Using $\BCE(\ell,y)=\operatorname{softplus}(\ell)-\ell/2+(\prod_{i\in O(x)}\xi_i)\ell/2$, at any teacher-independent parameter state ($\mathbb E_\xi[\xi_j]=0$) the teacher-averaged role-aligned row gradient for symbol $j$ satisfies
+\begin{equation}
+  \mathbb E_\xi\!\left[\xi_j\nabla_{\eta_j}\mathbb E_m\BCE(\ell,y)\right]
+  =\tfrac12\kappa_j(x)\nabla_{\eta_j}\mathbb E_m[\ell],
+  \qquad
+  \kappa_j(x)=\mathbb E_\xi\!\left[\prod_{i\in O(x)\mathbin{\triangle}\{j\}}\xi_i\right].
+  \label{eq:role-gradient}
+\end{equation}
+Under independent fair roles, $\kappa_j(x)$ vanishes unless $O(x)=\{j\}$. Under the balanced teacher law (four active and four inactive symbols in each of two eight-symbol blocks $B_1,B_2$), extracting coefficients of $(1+t)^4(1-t)^4$ gives
+\begin{equation}
+  \kappa_j(x)=\prod_{b=1}^{2} h\!\left(|(O(x)\mathbin{\triangle}\{j\})\cap B_b|\right),
+  \qquad
+  h(d)=\begin{cases}
+    0,&d\text{ odd},\\
+    (-1)^{d/2}\dfrac{\binom4{d/2}}{\binom8d},&d\text{ even}.
+  \end{cases}
+  \label{eq:balanced-moment}
+\end{equation}
+
+For a word of length $n$ drawn uniformly from a random pool of $k$ symbols, Fourier inversion on the $k$-cube gives the exact singleton-occupancy probability (combining $\binom{k-1}{a}-\binom{k-1}{a-1}=\binom{k}{a}(1-2a/k)$ with the $n$-draw factor $(1-2a/k)^n$):
+\begin{equation}
+  \Pr\bigl(|O(X)|=1\mid n\bigr)
+  =\frac{k}{2^k}\sum_{a=0}^k\binom{k}{a}\!\left(1-\frac{2a}{k}\right)^{n+1}.
+  \label{eq:singleton-rate}
+\end{equation}
+Averaging~\eqref{eq:singleton-rate} over uniform training lengths $n\in\{3,\ldots,40\}$ yields Table~\ref{tab:sparse-signal}: a three-symbol pool produces single-odd-type words $50.94$ times more often than dense uniform 16-symbol sampling.
+
+\begin{table}[t]
+\centering\small
+\caption{Exact average probability of a single odd-multiplicity symbol under uniform pool sampling of size $k$, averaged over $n\in\{3,\ldots,40\}$ via~\eqref{eq:singleton-rate}.}
+\label{tab:sparse-signal}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Pool size $k$ & 3 & 4 & 8 & 16\\
+\midrule
+$\Pr(|O|=1)$ & 0.375822 & 0.254386 & 0.044987 & 0.007378\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Synthesis of the primary ablation controls}
+\label{sec:mechanism-controls}
+
+Comparing the matched controls in Table~\ref{tab:opaque-results} shows that neither exact marginalization nor sparse word support suffices on its own. Keeping the \texttt{set8} architecture and exact DP gradient fixed while switching to dense full-alphabet IID words drops certification from $12/12$ to $1/12$ ($53.97\%$ long IID), whereas advancing support ($3,4,8,16$), constant pool size $3$, and $\mathrm{Dirichlet}(2/16)$ sampling all achieve $12/12$—indicating that informative sparse supports, rather than a specific curriculum ordering, supply the needed role signal. Conversely, on the identical advancing-support tape, replacing exact marginalization with one-sample score gradients or frozen random masses drops certification from $12/12$ to $0/12$ ($\approx 50\%$ long IID), and replacing the structured address head with a dense two-loop Transformer or standard 2-layer causal Transformer likewise yields $0/12$. Together, these controls trace reliable all-length learning to the conjunction of discrete addressing geometry, low-variance exact marginalization, and informative word supports.

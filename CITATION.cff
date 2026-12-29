@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "Please cite the accompanying preprint when using this research artifact."
+title: "Certified Length Generalization for Parity and Periodic Functions with Two Attention Passes"
+type: software
+version: "1.0.0"
+date-released: "2026-12-29"
+doi: "10.5281/zenodo.25767873"
+url: "https://doi.org/10.5281/zenodo.25767873"
+repository-code: "https://github.com/KoksalBerkay/learning-two-pass-parity"
+license: CC-BY-4.0
+authors:
+  - family-names: "Denktaş"
+    given-names: "Köksal Berkay"
+    orcid: "https://orcid.org/0009-0008-9261-1007"
+preferred-citation:
+  type: unpublished
+  title: "Certified Length Generalization for Parity and Periodic Functions with Two Attention Passes"
+  authors:
+    - family-names: "Denktaş"
+      given-names: "Köksal Berkay"
+      orcid: "https://orcid.org/0009-0008-9261-1007"
+  year: 2026
+  month: 12
+  doi: "10.5281/zenodo.25767873"
+  url: "https://doi.org/10.5281/zenodo.25767873"

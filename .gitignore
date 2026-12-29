@@ -1,0 +1,14 @@
+.private/
+REVIEW.md
+REVIEW_GEMINI.md
+main.aux
+main.bbl
+main.blg
+main.out
+main.log
+.DS_Store
+__pycache__/
+/two-pass-parity-cpu-evidence-v1/
+/two-pass-parity-supplement-v1/
+RESEARCH.md
+lean/.lake/

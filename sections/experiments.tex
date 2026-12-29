@@ -1,0 +1,111 @@
+\section{Parity studies and standard sequence baselines}
+\label{sec:experiments}
+
+I next test whether 60,000 terminal labels on words of length $3$--$40$ suffice to train a fixed two-pass attention classifier that remains correct at every length $n\ge3$. Throughout, I separate \emph{observed accuracy} on locked long-length panels from \emph{uniform all-length correctness} established by outward-rounded interval certification in exact real arithmetic: near-perfect finite-length accuracy does not imply all-length correctness, and tables distinguish proven counterexamples ($F$) from uncertified unresolved models ($U$).
+
+\subsection{Protocol and comparators}
+\label{sec:experimental-protocol}
+
+Both parity studies run 1,500 Adam updates of 40 words (60,000 terminal labels, one length per batch uniform on $\{3,\ldots,40\}$) across twelve independent initialization and data draws; in the opaque study each trial also draws a fresh balanced 16-symbol hidden role map. Architecture, optimizer, sampler, primary evaluation criteria, and final-iterate deployment were fixed before testing, and all trial outcomes are retained. Accuracy intervals use 6,000 two-level paired bootstrap replicates; certificate comparisons use exact two-sided paired sign tests.
+
+The primary \texttt{set8} model has 201 trainable scalars on binary parity and 257 on opaque parity. Structured ablations vary the gradient estimator (one-sample score gradient), mass learning (frozen random masses; continuous masses with pathwise gradients), and readout head on the same normalized bucket features $q_b=3z_b-1$ ($b=0,1,2$) and $\tilde R=2(R-r_0)$:
+\begin{itemize}
+\item \texttt{Sym16} applies a single shared 16-unit $\tanh$ layer to each pair $(q_b,\tilde R)$, averages across $b=0,1,2$, and applies a linear readout; \texttt{Raw16} and \texttt{Raw48} apply an unconstrained single-layer $\tanh$ MLP (width 16 or 48) directly to $(q_0,q_1,q_2,\tilde R)$; and \texttt{DeepRaw8} matches \texttt{set8}'s two-stage width (8 then 16 $\tanh$ units, concatenating $\tilde R$ before the second layer) without permutation weight sharing across $(q_0,q_1,q_2)$.
+\item Dense and sequence comparators trained on the identical 60,000-label tapes (Adam, lr $0.003$, unit gradient-norm clipping) include the dense two-loop, single-head frozen-memory native Transformer ($d=12$, 925 binary / 1,093 opaque scalars), a generic learned sum-and-mean pool (1,083 opaque scalars), a standard \textbf{2-layer causal Transformer} (Pre-LN, sinusoidal absolute positional encodings, $d=16$, 2 heads, $d_{\mathrm{ff}}=32$; 4,401 binary / 4,625 opaque scalars), and two sequential ($\Theta(n)$-depth) recurrent comparators: an ungated serial RNN and a standard \textbf{1-layer gated GRU} ($h=8$, 433 binary scalars; $h=16$, 1,857 opaque scalars).
+\item Exact task-class-aware classical ceilings (two-state DFA version-space learning and noiseless $\mathbb F_2$ linear elimination) run on the same terminal labels.
+\end{itemize}
+
+\subsection{Raw binary parity and shorter-length retraining}
+\label{sec:binary-results}
+
+In the binary study ($\mathcal V=\{0,1\}$, independent fair bits), the locked test spans ten unseen lengths $223,224,447,448,895,896,1791,1792,3583,3584$ (256 fair words per length and model, 30,720 predictions per method, plus exhaustive evaluation over every \emph{Hamming-count shell}—each distinct length-and-weight pair $(n,\sum_i x_i)$—for symmetric classifiers). The quadratic-time 2-layer causal Transformer is evaluated across the six lengths $223$--$896$ (18,432 predictions) plus exhaustive short-word counterexample checks for $n\in\{3,4,5,6\}$.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Raw binary parity, twelve independently trained checkpoints per row on matched 60,000-label tapes. $P/F/U$ counts proven all-length certificates ($n\ge3$, exact real arithmetic), strict counterexample witnesses, and unresolved models. Long IID accuracy averages over unseen lengths ($223$--$3{,}584$; $223$--$896$ for the 2-layer Transformer).}
+\label{tab:binary-results}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Method & $P/F/U$ & IID (\%)\\
+\midrule
+Set8, exact expected loss & \textbf{12/0/0} & \textbf{100.00}\\
+Set8, exact expected loss (train $n\le16$) & \textbf{12/0/0} & \textbf{100.00}\\
+Set8, one-sample score gradient & 8/4/0 & 97.82\\
+Set8, frozen random masses & 4/8/0 & 71.22\\
+Set8, continuous masses, pathwise gradient & 0/12/0 & 50.06\\
+DeepRaw8, exact expected loss & 11/1/0 & 99.42\\
+Sym16, exact expected loss & 6/6/0 & 86.91\\
+Raw48, exact expected loss & 2/10/0 & 78.19\\
+Dense two-loop, one-head native model & 0/12/0 & 50.01\\
+2-layer causal Transformer (Pre-LN, 2 heads, 4,401 params) & 0/12/0 & 50.16\\
+1-layer GRU ($h=8$, 433 params, $\Theta(n)$ depth) & 0/12/0 & 49.94\\
+Learned serial RNN ($\Theta(n)$ depth) & 6/6/0 & 75.11\\
+\midrule
+Set8, exact loss, mixed Bernoulli-rate sampler & \textbf{12/0/0} & \textbf{100.00}\\
+Set8, sampled gradient, same mixed sampler & 9/3/0 & 95.64\\
+Set8, frozen masses, same mixed sampler & 4/8/0 & 71.22\\
+Set8, continuous masses, same mixed sampler & 0/12/0 & 50.39\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All twelve primary \texttt{set8} fits certify across all $n\ge3$ (smallest signed-logit margin $\approx 0.11265$; $30{,}720/30{,}720$ long IID). Retraining the same twelve seeds with training lengths capped at $n\le 16$ (same 60,000 labels) again certifies $12/12$ fits (smallest margin $\approx 0.39282$; $30{,}720/30{,}720$ long IID and all $166{,}716$ Hamming-count shells). By contrast, the dense two-loop native model (50.01\%), the standard 2-layer causal Transformer (50.16\%, 4,401 params), the 1-layer GRU (49.94\%, 433 params), and the continuous-mass control (50.06\%) all remain near chance with strict short counterexamples in 12/12 runs. Paired 95\% accuracy-gain intervals for \texttt{set8} exceed $+48.8$ percentage points over both the native and continuous controls, and $[12.13,37.97]$ points over the serial RNN (6/12 certified). \texttt{DeepRaw8} nearly ties \texttt{set8} ($11/12$ certified, $99.42\%$, paired gain $[0,1.83]$ points, sign-test $p=1$), and one-sample score gradients reach $8/12$ ($p=0.125$).
+
+\subsection{Opaque 16-symbol parity}
+\label{sec:opaque-results}
+
+In the second study, sixteen opaque symbols carry an unknown balanced Boolean role map. The primary input-only sampler draws a fresh symbol pool per word of size $3,4,8,16$ across four equal stages; alternative samplers include constant pool size $3$, symmetric $\mathrm{Dirichlet}(2/16)$, and full-alphabet IID. Locked evaluation spans ten unseen lengths $191,192,383,384,767,768,1535,1536,3071,3072$ (six lengths $191$--$768$ for the 2-layer causal Transformer, plus exhaustive verification of all $16^3=4{,}096$ length-3 words).
+
+\begin{table}[tbp]
+\centering\small
+\caption{Opaque 16-symbol parity, twelve fits per row. Columns as in Table~\ref{tab:binary-results} ($191$--$3{,}072$ long IID; $191$--$768$ for the 2-layer Transformer). For the 1-layer GRU, 8/12 fits reach 100.00\% on all tested lengths with no length-3 witness yet lack a formal all-length proof (reported as $U=8$).}
+\label{tab:opaque-results}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Method & $P/F/U$ & IID (\%)\\
+\midrule
+Set8, exact expected loss, advancing support & \textbf{12/0/0} & \textbf{100.00}\\
+Set8, exact loss, fixed three-symbol support & \textbf{12/0/0} & \textbf{100.00}\\
+Set8, exact loss, Dirichlet sampler & \textbf{12/0/0} & \textbf{100.00}\\
+Set8, exact loss, full-alphabet IID training & 1/11/0 & 53.97\\
+Set8, one-sample score gradient & 0/12/0 & 49.84\\
+Set8, frozen random masses & 0/12/0 & 49.79\\
+Set8, shuffled terminal labels & 0/12/0 & 49.86\\
+DeepRaw8, exact expected loss & 6/6/0 & 98.60\\
+Sym16, exact expected loss & 2/10/0 & 87.17\\
+Raw16, exact expected loss & 2/9/1 & 81.31\\
+Raw48, exact expected loss & 6/6/0 & 93.70\\
+Dense two-loop, one-head native model & 0/12/0 & 50.25\\
+2-layer causal Transformer (Pre-LN, 2 heads, 4,625 params) & 0/12/0 & 49.22\\
+Generic learned sum-and-mean pool & 0/12/0 & 49.49\\
+1-layer GRU ($h=16$, 1,857 params, $\Theta(n)$ depth) & 0/4/8 & 83.07\\
+Learned serial RNN ($\Theta(n)$ depth) & 0/12/0 & 49.70\\
+Learned serial RNN, full-alphabet IID training & 0/12/0 & 50.06\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All twelve primary opaque \texttt{set8} fits, as well as all twelve under both fixed three-symbol support and Dirichlet sampling, are certified across every $n\ge3$ (smallest primary margin $\approx 0.03941$; $30{,}720/30{,}720$ long IID). Full-alphabet IID training drops the identical architecture to $1/12$ certified ($53.97\%$; paired gain $[37.29,50.93]$ points), which matches the sparse single-odd-type mechanism analyzed in Appendix~\ref{sec:mechanism}. Every constant-depth unconstrained comparator fails 12/12 at length 3: the dense two-loop model (50.25\%), the standard 2-layer causal Transformer (49.22\%, 4,625 params), and the sum-and-mean pool (49.49\%). \texttt{DeepRaw8} reaches $98.60\%$ long IID yet certifies only $6/12$ ($p=0.03125$; Figure~\ref{fig:certification-accuracy}).
+
+The gated 1-layer GRU ($h=16$, 1,857 params) provides a revealing sequential contrast: unlike the ungated serial RNN ($0/12$, $49.70\%$), 8 of 12 GRU fits exploit the advancing-support sparse tape to reach $100.00\%$ accuracy across all ten unseen lengths up to 3,072 (overall mean $83.07\%$, 4/12 failing at length 3). This shows both that the sparse-support tape supplies learnable hidden-role information to standard sequential architectures and that $\Theta(n)$ gated recurrence behaves differently from constant-depth attention. Even so, the GRU remains uncertified, fails on a third of opaque seeds and all twelve binary seeds, and scales sequentially with input length.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/certification_vs_accuracy.pdf}
+\caption{Observed long-IID accuracy versus the fraction of twelve independently fitted models certified correct for all $n\ge3$ across selected comparisons from Tables~\ref{tab:binary-results} and~\ref{tab:opaque-results}. High finite-length accuracy (e.g., \texttt{DeepRaw8} at 98.60\%) need not imply uniform all-length correctness.}
+\label{fig:certification-accuracy}
+\end{figure}
+
+\subsection{Separating table failures from reader failures}
+\label{sec:table-reader}
+
+Applying Theorem~\ref{th:palette} to all 240 discrete fits in Tables~\ref{tab:binary-results} and~\ref{tab:opaque-results} separates incompatible mass tables from failing readers. In binary \texttt{set8}, six runs learn $(4,3)$, four learn $(4,2)$, and two learn $(2,3)$. In primary opaque \texttt{set8}, every active symbol learns mass $3$; seven runs assign mass $4$ to every inactive symbol, while five mix masses $2$ and $4$ on inactive symbols—precisely an aligned compatible mixture under Proposition~\ref{prop:risk-gap}(1).
+
+Across the controls, failure loci diverge cleanly. Under full-alphabet IID training, $11/12$ opaque \texttt{set8} tables violate Theorem~\ref{th:palette} (the sole compatible table certifies), and $12/12$ opaque one-sample score tables violate it. Conversely, $12/12$ binary one-sample score tables and $12/12$ opaque \texttt{DeepRaw8} tables satisfy Theorem~\ref{th:palette}, yet $4/12$ and $6/12$ of their fitted readers still have strict counterexamples.
+
+\subsection{Classical ceilings and resource audit}
+\label{sec:resource-limit}
+
+Task-class-aware classical learners require orders of magnitude fewer terminal labels: on the identical twelve tapes, a two-state DFA version-space learner identifies binary parity in 41--161 labels, and noiseless $\mathbb F_2$ Gaussian elimination recovers the 16 opaque roles in 18--121 labels (versus 60,000 for neural training).
+
+A single-threaded CPU timing audit at length $40$ and batch size $40$ (three \texttt{set8} checkpoints, 24 interleaved cycles) measured median latency $136.34\,\mu\mathrm{s}$ for the two literal softmax passes plus \texttt{set8}, versus $107.76\,\mu\mathrm{s}$ when replacing Pass~1 by exact integer summation and $8.61\,\mu\mathrm{s}$ for a fitted classical role solver. Precomputing a lookup table of the $3n+1=121$ possible total-mass logits at fixed $n=40$ lowered warm latency to $7.88\,\mu\mathrm{s}$ after a $171.0\,\mu\mathrm{s}$ build cost. Thus the contribution is certified two-pass neural learning rather than wall-clock or sample-complexity superiority over direct algebra.

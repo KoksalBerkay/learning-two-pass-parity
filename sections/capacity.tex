@@ -1,0 +1,162 @@
+\section{Capacity, boundary geometry, population risk, and identifiability}
+\label{sec:capacity}
+
+This section characterizes which functions the two-pass attention representation can decode at every length with a uniform margin, and bounds how tightly the relative log coordinates concentrate. I establish the exact finite-group capacity law, the four-mass parity criterion, length- and $L$-independent coordinate bounds for general $L\ge3$, population-risk and mass-palette obstructions, and a short-query active identification bound.
+
+\subsection{Arithmetic necessity and finite-group capacity}
+\label{sec:arithmetic}
+
+Allowing continuous real masses forces exact rational ratios for any uniform-margin parity decoder.
+
+\begin{proposition}[Arithmetic necessity for a uniform margin]
+\label{prop:rationality}
+Allow arbitrary real masses $0<m_s\le B$ in~\eqref{eq:pointer}--\eqref{eq:bucket-values} with center $S/B$, scale $\tau R$ for fixed $\tau>0$, and a continuous decoder of $R$ and the three residue-bucket values ($L=3$). Assume a nonzero binary role function $\rho:\mathcal V\to\{0,1\}$ (calling symbols with $\rho_s=1$ active and $\rho_s=0$ inactive). If the decoder achieves a positive uniform margin on all words of all sufficiently large lengths, every $m_s/B$ is rational. For their least common denominator $q$ and numerators $a_s=q m_s/B$, one has $q$ even and $a_s\equiv \rho_s\pmod 2$.
+\end{proposition}
+
+\begin{proof}
+Repeat an odd-target word $u$ of length $d_u$ exactly $k$ times. The ratio $R=d_u/S(u)$ is constant and the center is $kc_u$, where $c_u=S(u)/B$. For $0<c_u<d_u$, both boundaries recede as $k\to\infty$ and the finite-grid Gaussian approaches the integer-lattice Gaussian uniformly in phase, yielding a continuous periodic feature of period $3$. If $c_u$ is irrational, even and odd repeat counts yield dense phases on the same circle; if $c_u=a/q_0$ is rational with odd reduced denominator $q_0$, then even and odd multiples of $3q_0$ (since $3q_0$ is odd) again give identical phases. Either case forces opposite labels to share a limiting output, contradicting a positive uniform margin. At $c_u=d_u$, the center stays on the right boundary; taking even and odd repeat counts along multiples of three yields the same limiting one-sided lattice feature. Hence every odd-target word has rational normalized mass with even denominator.
+
+Each active symbol ($\rho_s=1$) is itself an odd word, and pairing any inactive symbol ($\rho_s=0$) with an active symbol establishes rationality for every $m_s/B$. The least common denominator $q$ is even. By minimality, $\gcd(q,a_1,\ldots,a_V)=1$, so $\phi:(\mathbb Z/q)^V\to\mathbb Z/q$, $\phi(c)=\sum_s a_s c_s$, is surjective. Any kernel element of odd role parity would yield a word with integral normalized mass (odd denominator $1$) and odd target, already excluded. Thus the nonzero role homomorphism descends through $\phi$ to the unique nonzero homomorphism $\mathbb Z/q\to\mathbb Z/2$, giving $a_s\equiv \rho_s\pmod 2$.
+\end{proof}
+
+\begin{proposition}[Finite-step continuous-mass obstruction]
+\label{prop:analytic-obstruction}
+For the analytic \texttt{set8} reader with continuous masses $m_s=1+3\sigma(u_s)$ (where $\sigma$ is the logistic sigmoid), any prescribed finite sequence of exact plain-gradient updates with fixed step sizes on finite batches almost surely fails to reach a positive uniform-margin solution from an absolutely continuous initialization.
+\end{proposition}
+
+\begin{proof}
+Condition on all initial coordinates except the logit $u_s$ of one active symbol. Because $m\in[1,4]^V$ and $0<3\sigma'(u_s)\le 3/4$, while $|\partial L_y/\partial\ell|\le 1$, $\tanh$ and $\tanh'$ are bounded, and $\partial(z,R)/\partial m$ is uniformly bounded on fixed finite-length batches, induction on the update index shows that the reader parameters and all per-step gradients remain uniformly bounded as $u_s$ varies over $\mathbb R$. Thus the final logit equals $u_s+O(1)$ and is real analytic in $u_s$, so the final mass $m_s^{\mathrm{final}}=1+3\sigma(u_s^{\mathrm{final}})$ is real analytic and nonconstant with limits $1$ and $4$ as $u_s\to\mp\infty$. Every rational level set of $m_s^{\mathrm{final}}$ is discrete, so their countable union has Lebesgue measure zero. Fubini's theorem and Proposition~\ref{prop:rationality} yield the claim.
+\end{proof}
+
+By contrast, the categorical MAP rule selects discrete compatible tables on open regions of logit space.
+
+Next, characterize all finite-group targets decodable with a uniform margin for any $L\ge3$ bucket colors. Consider any finite group $G$ (not necessarily abelian), a symbol map $a:\mathcal V\to G$, and a coloring $\lambda:G\to\{0,\ldots,K-1\}$, defining
+\[
+  y(w)=\lambda(a(w_1)\cdots a(w_n)).
+\]
+An \emph{ordered reader} is a continuous map on $[1/4,1]\times\Delta^{L-1}$ into $\mathbb R^K$; a \emph{symmetric reader} is invariant under all permutations of the $L$ bucket coordinates. A \emph{uniform margin} means a single constant $\delta>0$ such that the true-class score exceeds every competing score by at least $\delta$ on every word of length $n\ge3$.
+
+\begin{theorem}[Capacity for finite-group targets]
+\label{th:capacity}
+Fix a mass table $m:\mathcal V\to\{1,2,3,4\}$ and $L\ge3$ position colors in~\eqref{eq:pointer}--\eqref{eq:bucket-values}. An ordered continuous reader with a uniform margin exists if and only if $y(w)$ is a function of $S(w)\bmod 4L$. A symmetric continuous reader with a uniform margin exists if and only if $y(w)$ is a function of
+\[
+  \min(r,4-r),\qquad r=S(w)\bmod 4.
+\]
+The factorization conditions hold for all words (including short and empty words), even though the reader is evaluated only on lengths $n\ge3$.
+\end{theorem}
+
+When $y(w)$ equals the group product itself, an ordered $L$-color reader can realize only a cyclic subgroup of order dividing $4L$ ($12$ for $L=3$, $20$ for $L=5$): for $L=3$, sums modulo $2,3,4$ are realizable while modulo $5$ and $7$ are excluded; for $L=5$, sums modulo $2,4,5$ are realizable while modulo $3$ and $7$ are excluded. Under a symmetric reader, a group product and its inverse must agree, restricting a cyclic group-valued target to order at most two.
+
+\begin{proof}
+\emph{Necessity.} To eliminate the ratio $R$, choose a letter $c\in\mathcal V$ of mass below four if one exists, and any letter otherwise. Appending $4L|G|k$ copies of $c$ to any two words preserves both their group products (hence labels) and their total masses modulo $4L$, while sending both ratios $R$ to $1/m_c$. When $m_c<4$, both boundaries recede from the Gaussian center; translating by a multiple of $L$, the bucket vectors converge to the same two-sided lattice Gaussian profile whenever the two words share $S\bmod 4L$, since $12R\ge3$ gives uniform exponential tail domination. When all masses equal four, the right boundary stays at the center and the same argument holds on a one-sided lattice. A continuous reader with uniform margin cannot separate words sharing a common limit. In the symmetric case, integer translations and reflections on the two-sided lattice (or translations alone when all centers are integers) identify centers with equal $\min(r,4-r)$.
+
+\emph{Sufficiency.} The geometric idea is to separate the three fractional offsets by the largest bucket weight $M=\max_b z_b$ and then orient each phase by bucket ranks. Put $t=\exp(-6R)\in[e^{-6},e^{-3/2}]\subset(0,1/4)$. Normalize the second-pass weights by the largest individual weight at the nearest site $i_*$, so each site $i$ carries normalized weight $t^{2((i-c)^2-(i_*-c)^2)}$, and let $Z$ denote their sum. Except at $n=S=3$, the center $c=S/4$ lies in $[1,n]$.
+
+At an integer center ($r=0$), non-center weights sum to at most $2\sum_{j\ge1}t^{2j^2}\le 2t^2/(1-t^2)<3t^2$, and at least one neighbor of weight $t^2$ lies in a distinct bucket ($L\ge3$), giving $1-3t^2\le M\le 1-t^2/(1+3t^2)$. At a quarter or three-quarter center ($r\in\{1,3\}$), the full-lattice normalized weights in decreasing order are $1,t,t^3,t^6,\ldots$, and both leading sites survive in distinct buckets; hence $Z\le 1/(1-t)$ and every bucket misses weight at least $t$, so $1-t\le M\le (Z-t)/Z = 1-t/Z \le 1-t(1-t)$. At a half center ($r=2$), the two unit weights lie in distinct buckets and $Z\le 2/(1-t)$, giving $M\le (1+t)/2$. These three bands are pointwise disjoint because $(1+t)/2<1-t$ and $1-t(1-t)<1-3t^2$ on $(0,1/4)$. In the isolated case $n=S=3$ ($c=3/4, R=1$), the weights at $i=1,2,3$ are $1,t^3,t^{10}$, giving $M\ge 1-t^3/(1-t)>1-t^2/(1+3t^2)$, strictly above the integer band. Hence the isolated point $n=S=3$ lies outside all three bands and can be grouped with the quarter class, proving the symmetric direction.
+
+For ordered sufficiency, write $S=4a+r$ with $r\in\{0,1,2,3\}$. Within each non-exceptional band, bucket ranks locate $a\bmod L$ and orient quarter offsets. At $r=0$, the unique largest bucket is $a\bmod L$. At $r\in\{1,3\}$, the first and second weights are $1$ and $t$ while all remaining weights sum to at most $t^3/(1-t)<t$, so the top two buckets uniquely identify $(a,a+1)\bmod L$ or $(a+1,a)\bmod L$. At $r=2$, the remaining weights sum to at most $2t^4/(1-t)<1$, so the top two buckets form the adjacent pair $\{a,a+1\}\bmod L$, whose left endpoint is unique because $L\ge3$. Since $t\in[e^{-6},e^{-3/2}]$, the compact closures of the feature sets for distinct ordered phases are pairwise disjoint (including the isolated point $n=S=3$ at phase $3$). Assigning each class the negative Euclidean distance to the union of its phase closures (and a negative constant for absent classes) yields a continuous reader with a uniform margin.
+\end{proof}
+
+Specializing Theorem~\ref{th:capacity} and Proposition~\ref{prop:rationality} to $K=2$ yields an exact arithmetic test for symmetric four-mass parity tables, used in Section~\ref{sec:table-reader} to separate table errors from reader errors.
+
+\begin{theorem}[Four-mass parity criterion]
+\label{th:palette}
+Fix a nonzero binary role map $\rho:\mathcal V\to\{0,1\}$, masses $m_s\in\{1,2,3,4\}$, and $L\ge3$ in~\eqref{eq:pointer}--\eqref{eq:bucket-values}. Put $g=\gcd(4,m_1,\ldots,m_V)$. A continuous permutation-invariant logit of $(R,z)$ with a strictly positive uniform margin on all words of length $n\ge3$ exists if and only if
+\[
+  g<4,\qquad m_s/g\equiv \rho_s\pmod 2\quad\text{for every }s\in\mathcal V.
+\]
+\end{theorem}
+\begin{proof}
+Necessity is Proposition~\ref{prop:rationality} with $B=4$ and $q=4/g$. Conversely, writing $r=S\bmod 4$, if $g=1$ then $S\bmod 2=\sum_i \rho_{x_i}\bmod 2$, so odd parity occurs precisely at quarter phases $r\in\{1,3\}$; if $g=2$ then $S$ is even and odd parity occurs precisely at half phases $r=2$. Both depend only on $\min(r,4-r)$, so Theorem~\ref{th:capacity} supplies a continuous symmetric logit with a uniform margin.
+\end{proof}
+
+For literal binary inputs ($V=2$), the compatible ordered pairs $(m_0,m_1)$ are $(2,1)$, $(2,3)$, $(4,1)$, $(4,2)$, and $(4,3)$.
+
+\subsection{Uniform coordinate bounds and left boundary guard for general \texorpdfstring{$L\ge3$}{L >= 3}}
+\label{sec:guard}
+
+A phase lookup would install a discrete representation by hand. Instead, the ordered continuous reader~\eqref{eq:rel-log} operates on the clipped relative log coordinates $x^{(L)}\in[-1,1]^L$ without any phase index or separate $R$ channel. For each phase $4a+r\in\{0,\ldots,4L-1\}$ ($a\in\{0,\ldots,L-1\}$, $r\in\{0,1,2,3\}$), define the $L$-dimensional prototype vector $v^{(L)}(4a+r)\in\{-1,0,1\}^L$ by setting all entries to $-1$ except
+\[
+  \begin{cases}
+    v_a=1, & r=0,\\
+    v_a=1,\;v_{(a+1)\bmod L}=0, & r=1,\\
+    v_a=1,\;v_{(a+1)\bmod L}=1, & r=2,\\
+    v_a=0,\;v_{(a+1)\bmod L}=1, & r=3.
+  \end{cases}
+\]
+Figure~\ref{fig:proto} depicts the twelve prototypes for $L=3$. The optional \emph{left boundary guard} appends position $i=0$ (with its usual quadratic score and bucket color $0\bmod L$, and no lexical type or contribution to $S$ or $n$) to the second softmax support $\mathcal I_n=\{0,1,\ldots,n\}$; the two-guard variant also appends $n+1$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=.95\linewidth]{phases.pdf}
+\caption{Prototype centers $v^{(3)}(4a+r)$ for $L=3$ ($S\bmod 12$). At $n=S=3$ the true phase is $3$. Without position $0$, clipping collapses the coordinate vector onto the phase-$4$ prototype $(-1,1,-1)$; adding position $0$ restores the missing neighbor and moves the input into the phase-$3$ box.}
+\label{fig:proto}
+\end{figure}
+
+\begin{theorem}[Uniform coordinate bounds for general $L\ge3$]
+\label{th:guard}
+Fix any $L\ge3$. With the left guard (with or without the right guard), for every word of length $n\ge3$ and every mass table $m:\mathcal V\to\{1,2,3,4\}$, the coordinate vector $x^{(L)}$ lies within $1/5000$ in $\ell_\infty$ norm of the prototype $v^{(L)}(S\bmod 4L)$. If each second-pass score is perturbed independently by at most $1/100$ in absolute value (with $R$ fixed), the $\ell_\infty$ distance to $v^{(L)}(S\bmod 4L)$ is strictly less than $1/50$. Both bounds also hold without guards except at $n=S=3$, where $x^{(L)}$ instead lies in the corresponding box for phase $4$.
+\end{theorem}
+
+\begin{proof}
+Divide all second-pass weights by the largest unperturbed individual weight. On $\mathbb Z$, let $d_b$ be the excess squared distance of the closest site in bucket $b$ over the globally closest site to $c=S/4$. Across the four offsets $r=0,1,2,3$, the buckets with a site within distance $1$ of $c$ have excess squared distances $d_b\in\{0,1\}$ (for $r=0$), $d_b\in\{0,1/2\}$ (for $r\in\{1,3\}$), and $d_b=0$ at both nearest sites (for $r=2$); since $L\ge3$, these sites lie in distinct buckets modulo $L$, so $1-2\min(1,d_b)$ equals $v^{(L)}_b(S\bmod 4L)$. With the left guard (and without guards whenever $(n,S)\ne(3,3)$), every site with $d_b<1$ lies in $\mathcal I_n$; at an integer center, a missing boundary neighbor at distance $1$ already sits at the clipping threshold $d_b=1$.
+
+For any bucket whose nearest site $i_0$ satisfies $|i_0-c|\le 1$, shifting by $\pm Lj$ ($j\ge1$) increases squared distance by
+\[
+  (i_0\pm Lj-c)^2-(i_0-c)^2 = L^2j^2\pm 2Lj(i_0-c)\ge (L^2-2L)j\ge 3j
+\]
+because $L\ge3$ implies $L(L-2)\ge 3$. Since $\alpha=12R\ge 3$, the bucket weight is at most $e^{-\alpha d_b}(1+2/(e^9-1))$ (even if $i_0$ is omitted) and at least $e^{-\alpha d_b}$ whenever $i_0\in\mathcal I_n$. The excess log term satisfies $\log(1+2/(e^9-1))<2/(e^9-1)<1/3900$ because $e^3>20$.
+
+For any remaining bucket (having no site within distance $1$ of $c$), the closest site $i_0\in\mathbb Z$ lies at distance $u\in[5/4,L/2]$ from $c$; checking the four offsets gives $d_b\ge\min(3/2,2,4)=3/2$, while the nearest site on the opposite side of $c$ lies at distance $L-u\ge u$. Moving away from $c$ along either ray by $Lj$ increases squared distance by at least $L^2j^2\ge 9j$, so summing both rays bounds the bucket weight by $2e^{-\alpha d_b}/(1-e^{-9})<3e^{-\alpha d_b}$. Under score perturbations of magnitude at most $\varepsilon=1/100$, the ratio of this bucket weight to $z_*$ is at most $3e^{2\varepsilon-\alpha d_b}\le e^{-\alpha}\cdot 3e^{-3/2+2/100}<e^{-\alpha}$ (since $\alpha(d_b-1)\ge 3/2$ and $3e^{-3/2+2/100}<1$), so the coordinate remains clipped at $-1$.
+
+The softmax denominator cancels in $z_*/z_b$. Independent score perturbations of size $\varepsilon$ multiply each bucket sum by a factor in $[e^{-\varepsilon},e^\varepsilon]$. Thus $\log z_*\in[-\varepsilon,\varepsilon+1/3900]$, and any retained bucket with $|i_0-c|\le 1$ has log weight in $[-\alpha d_b-\varepsilon,-\alpha d_b+\varepsilon+1/3900]$. Since clipping is nonexpansive and $\alpha\ge3$, the coordinate error is at most $2(2\varepsilon+1/3900)/3$, which is below $1/5000$ at $\varepsilon=0$ and below $1/50$ at $\varepsilon=1/100$. A missing neighbor with $d_b=1$ needs only the upper weight bound because its coordinate cannot drop below $-1$. Finally, at $n=S=3$ without guards, $\mathcal I_3=\{1,2,3\}$ has relative weights $1,e^{-3\alpha/2},e^{-5\alpha}$ in three distinct buckets modulo $L$, so only bucket $1\bmod L$ survives clipping above $-1$, producing the phase-$4$ prototype.
+\end{proof}
+
+Every constant in Theorem~\ref{th:guard} is independent of both $n$ and $L\ge3$ (larger $L$ tightens the tail decay from $e^{-3\alpha j}$ to $e^{-(L^2-2L)\alpha j}$). The perturbation bound holds $R$ fixed; an error in the first pass can still grow quadratically in the second-pass scores.
+
+\subsection{Population risk separation and the mass-palette pigeonhole obstruction}
+\label{sec:risk-gap}
+
+Theorem~\ref{th:capacity} classifies individual mass tables by uniform margin. For the exact expected-loss objective~\eqref{eq:expected-bce}, three elementary consequences connect compatible tables, incompatible collisions, and the cardinality of the discrete mass palette. Write the population risk of a table distribution $p$ and reader $\ell$ under a word distribution $\mathcal D$ on lengths $n\ge3$ as $\mathcal L_{\mathrm{pop}}(p,\ell)=\mathbb E_{(x,y)\sim\mathcal D}\mathbb E_{m\sim p}[L_y(\ell(z(x;m),R(x;m)))]$.
+
+\begin{proposition}[Population risk gap and mass-palette obstruction]
+\label{prop:risk-gap}
+Fix a finite-group target $y(w)=\lambda(a(w_1)\cdots a(w_n))$ with $K\ge 2$ classes and $L\ge3$ bucket colors.
+\begin{enumerate}
+\item \emph{(Zero infimal risk for aligned compatible mixtures.)} If every table $m\in\supp(p)$ induces the same target factorization through $S(w;m)\bmod 4L$ (ordered) or $\min(S\bmod 4,4-(S\bmod 4))$ (symmetric), then $\inf_\ell \mathcal L_{\mathrm{pop}}(p,\ell)=0$ over continuous readers of the corresponding class.
+\item \emph{(Bayes floor from equal-$(n,S)$ collisions.)} If a table $m$ admits two words $u,v\in\supp(\mathcal D)$ with $|u|=|v|$, $S(u;m)=S(v;m)$, and $y(u)\ne y(v)$, occurring with probabilities $w_u,w_v>0$, then for \emph{every} measurable reader $\ell$ (continuous or not, ordered or symmetric),
+\[
+  \mathcal L_{\mathrm{pop}}(\delta_m,\ell)\ge 2\min(w_u,w_v)\log 2>0.
+\]
+\item \emph{(Pigeonhole mass-palette obstruction.)} With any discrete $B$-mass palette $\{1,\ldots,B\}$, if $y(w)=\sum_i \rho_{x_i}\bmod K$ for a role map $\rho:\mathcal V\to\mathbb Z/K\mathbb Z$ that is surjective with $B<K$, then \emph{every} mass table $m:\mathcal V\to\{1,\ldots,B\}$ produces an equal-$(n,S)$ collision at length $n=3$, regardless of $L$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+For (1), because all $m\in\supp(p)$ share a common phase-to-label map, the distance-based construction of Theorem~\ref{th:capacity} produces a single continuous reader $\ell_0$ achieving a uniform margin $\delta>0$ simultaneously for every $m\in\supp(p)$ and every word of length $n\ge3$. Scaling $\ell_\beta=\beta\ell_0$ gives $L_y(\beta\ell_0)\le\log(1+(K-1)e^{-\beta\delta})\to 0$ uniformly as $\beta\to\infty$. Note that tables compatible via different phase-to-label maps, such as $(4,3)$ and $(4,2)$ in binary parity, cannot share one reader. By contrast, tables sharing the same induced map, such as mixing masses $2$ and $4$ on inactive parity symbols while keeping active symbols at $3$, can share one reader, matching the empirical mass mixtures in Section~\ref{sec:table-reader}.
+
+For (2), words $u,v$ with identical length and total mass induce identical $(z,R)$ and hence the same score vector $s\in\mathbb R^K$ under any reader. For any two distinct classes $a\ne b$,
+\[
+  L_a(s)+L_b(s)\ge \log\!\frac{e^{s_a}+e^{s_b}}{e^{s_a}}+\log\!\frac{e^{s_a}+e^{s_b}}{e^{s_b}}
+  =\log\!\left(2+e^{s_a-s_b}+e^{s_b-s_a}\right)\ge 2\log 2,
+\]
+so $w_u L_{y(u)}(s)+w_v L_{y(v)}(s)\ge \min(w_u,w_v)(L_{y(u)}(s)+L_{y(v)}(s))\ge 2\min(w_u,w_v)\log 2$. (Equal-$(n,S)$ collisions need not exist at fixed $n$ for every incompatible table—for example, $V=2$ with $m=(1,2)$ has injective $S$ at each fixed $n$ and fails only in the padding limit of Proposition~\ref{prop:rationality} or under a phase-only reader.)
+
+For (3), pick right inverses $a_c\in\mathcal V$ with $\rho(a_c)=c$ for each $c\in\mathbb Z/K\mathbb Z$. Since $B<K$, pigeonhole gives distinct $c_1\ne c_2$ with $m(a_{c_1})=m(a_{c_2})$. The length-3 words $u=(a_{c_1},a_{c_1},a_{c_1})$ and $v=(a_{c_1},a_{c_1},a_{c_2})$ satisfy $S(u;m)=S(v;m)$ but $(2c_1+c_1)\not\equiv(2c_1+c_2)\pmod K$.
+\end{proof}
+
+Part~(3) separates two distinct failure mechanisms: a four-mass palette ($B=4$) can never represent a five-role additive $\mathbb Z/5\mathbb Z$ task even at $L=5$ ($5\mid 20$), whereas restricting symbol roles to four nonzero residues $\{1,2,3,4\}\subset\mathbb Z/5\mathbb Z$ keeps all five output classes reachable on $n\ge3$ and isolates the pure period divisibility law ($5\nmid 12$ vs.\ $5\mid 20$). Both effects are confirmed empirically in Section~\ref{sec:period-study}.
+
+\subsection{Identifiability from short active queries}
+\label{sec:identify}
+
+For non-parity binary colorings, an immediate statistical question is whether short words determine the hidden mass table uniquely. Let $F:\mathbb Z/12\mathbb Z\to\{0,1\}$ have least period $12$, and suppose a teacher uses masses $m:\mathcal V\to\{1,2,3,4\}$ containing at least one mass-$1$ symbol, with target $F(S\bmod 12)$.
+
+\begin{proposition}[Active identification]
+\label{prop:identify}
+If another four-mass table and coloring agree on every word of lengths $3$ through $14$, both the masses and the coloring coincide with the teacher's. For vocabulary size $V$, adaptive terminal-label queries recover both in at most $12V+3(V-1)$ queries of lengths $3$ through $14$.
+\end{proposition}
+
+\begin{proof}
+For each symbol, querying its homogeneous words of lengths $3$ through $14$ reveals the trace of $F(km_s\bmod 12)$. Masses $2,3,4$ yield periods dividing $6,4,3$, respectively, so a trace of least period $12$ identifies a mass-$1$ anchor in both models and reads out $F$ directly. For any remaining symbol $s$, appending $s$ to $j$ anchors gives $F((j+m_s)\bmod 12)$ for $j=2,\ldots,13$. Because $F$ has least period $12$, the four shifts $m_s\in\{1,2,3,4\}$ are pairwise distinct functions of $j$; repeatedly querying a distinguishing index $j$ eliminates at least one candidate per query, so three queries suffice.
+\end{proof}

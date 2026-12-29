@@ -1,0 +1,120 @@
+\section{Optimization obstructions in the dense model}
+\label{sec:dense}
+
+This appendix analyzes the unconstrained dense two-round comparison family, using local dense-model notation ($U_i, M, D, B, R, \alpha, m, \rho$) specific to this section. The results isolate why an exact hand-authored two-round parity circuit can still be inaccessible to ordinary gradient descent; they apply to the specified unnormalized quadratic-position model and plain GD/SGD rather than clipped Adam or arbitrary Transformer architectures.
+
+\subsection{An exact circuit can have a shrinking basin}
+\label{sec:susceptibility}
+
+Consider the dense, unnormalized, shared, single-head endpoint model over frozen key--value memory. Its static input at position $i\in\{1,\ldots,n\}$ is the row vector
+\[
+  U_i=i^2v+iu+r_i(x_i),\qquad v\ne0,
+\]
+where $r_i(x_i)$ is uniformly bounded in $i$. All six free matrices are square of width $d$. Writing $M=QK^\top/\sqrt d$ and $D=VO$, the two shared rounds ($t=0,1$) are
+\begin{align}
+  a_0&=U_n,\\
+  p_t(i)&=\operatorname{softmax}_i(a_t M U_i^\top),\\
+  \widetilde b_t&=a_t+\sum_{i=1}^{n}p_t(i)U_iD,\\
+  a_{t+1}&=\operatorname{ReLU}(\widetilde b_tW_1+b_1)W_2+b_2,
+  \label{eq:native-iteration}
+\end{align}
+with output logit $f(x)=a_2w+\beta$.
+
+For concreteness, take the authored width-12 reference circuit (distinct from \citet{Xie2026}) with static slot basis $(1,x_i,i,i^2,i\bmod 2,\mathbf 1_{i=1},u_0,0,\dots,0)$ (where $u_0=1$ only in the initial query and $R,N$ start at $0$). Its shared projections set keys $K_i=(x_i, i^2, i)$, queries $Q/\sqrt d=(u_0\log 2,\,-64R,\,64N)$, and values $V_i=(x_i,\,1-2(i\bmod 2))$. In Round~1 ($u_0=1, R=N=0$), the scores are $x_i\log 2$, so the softmax returns the tilted mean $B=2k/(n+k)$ (where $k=\sum_i x_i$); the feed-forward block sets $R=1-B/2=n/(n+k)$ and $N=n$. In Round~2 ($u_0=0$), the scores are $-64Ri^2+64ni$, centering a Gaussian at $s=(n+k)/2$, and the alternating value $1-2(i\bmod 2)$ separates integer centers (magnitude $>1/2$) from half-integer centers (magnitude $<1/2$); combining with $n\bmod 2$ recovers parity (with $n=1$ gated directly).
+
+\begin{proposition}[Directional fifth-order susceptibility]
+\label{prop:direction}
+Perturb only the query--key entry coupling the preserved $i^2$ query register to the $i^2$ key in the reference circuit above, adding $\delta n^2 i^2$ to every score in both rounds while holding all other weights fixed. Let $w_N$ be the supremum of radii $|\delta|$ within which every perturbation still classifies every binary word of length at most $N$ correctly in exact real arithmetic. Then
+\[
+  w_N=\Theta(N^{-5}).
+\]
+\end{proposition}
+
+\begin{proof}
+Put $u_i=(i/n)^2$ and $t=\delta n^4$. The first-round tilted mean becomes
+\[
+  B(t)=\frac{\sum_{i=1}^n 2^{x_i}e^{tu_i}x_i}{\sum_{i=1}^n 2^{x_i}e^{tu_i}}.
+\]
+Its derivative $B'(t)$ is the covariance of $x_i$ and $u_i$ under the tilted weights, which satisfies $|B'(t)|\le 1/4$ because both variables lie in $[0,1]$. The second-round Gaussian has precision $\alpha=64R-\delta n^2$ and center
+\[
+  s(\delta)=\frac{n}{2(R-\delta n^2/64)},\qquad R=1-B(t)/2.
+\]
+For $|\delta|\le 10^{-3}N^{-5}$ and $2\le n\le N$, $|(R-\delta n^2/64)-R(0)|\le |\delta|(n^4/8+n^2/64)$ with $R(0)\in[1/2,1]$, which keeps $|s(\delta)-s(0)|<0.001$ and $31\le\alpha\le 65$. At an integer center $s(0)$, shifting by $j\ge1$ gives squared distance at least $(j-0.001)^2\ge j^2-0.002j$, so the total relative weight outside the center is at most $2\sum_{j\ge1}e^{-31(j^2-0.002j)}<0.001$ and the alternating mean exceeds $0.99$ in magnitude. At a half-integer center, the two nearest sites have opposite signs with log-weight difference $2\alpha|s(\delta)-s(0)|\le 2\alpha\cdot 0.001\le 0.130$, giving two-site imbalance $\tanh(\alpha|s(\delta)-s(0)|)\le\tanh(0.065)$, while further sites have relative mass at most $2\sum_{j\ge1}e^{-31(j(j+1)-0.003(j+1))}<0.001$; hence the alternating mean has magnitude below $0.07$. Since $n\ge2$, truncation leaves both nearest sites intact, and $n=1$ is unaffected because singleton softmax is constant. This gives the lower bound $w_N=\Omega(N^{-5})$.
+
+For the upper bound, take $n$ divisible by four and place all ones in the second half of the word. Then $B(0)=2/3$, $R(0)=2/3$, and $s(0)=3n/4$. Under the unperturbed tilted weights, the two halves have total probabilities $1/3$ and $2/3$, and pairing $i$ with $i+n/2$ gives mean difference $\mu_1-\mu_0=(n+1)/(2n)$ in $u_i$. Thus the two-point covariance gives
+\[
+  B'(0)=\frac{2}{3}\cdot\frac{1}{3}\cdot\frac{n+1}{2n}=\frac{n+1}{9n},
+  \qquad
+  \left.\frac{\mathrm ds}{\mathrm d\delta}\right|_{\delta=0}
+  =\frac{n}{2R(0)^2}\!\left(\frac12 n^4 B'(0)+\frac{n^2}{64}\right)
+  =\frac{n^5(1+1/n)}{16}+\frac{9n^3}{512}.
+\]
+Setting $\delta=\pm 8n^{-5}$, the bounded second derivative of $B(t)$ yields $s(\delta)-s(0)=\pm 1/2+O(n^{-1})$ while $\alpha\to 128/3$ and both nearest sites stay strictly inside $[1,n]$, flipping the threshold class for all sufficiently large multiples of four. Taking $n=4\lfloor N/4\rfloor$ yields $w_N=O(N^{-5})$.
+\end{proof}
+
+In a deterministic numerical check on the authored circuit across eight lengths from $8$ to $64$, both half-center perturbations flipped the designated input in 16 of 16 tests, whereas matched-norm perturbations on a content coordinate flipped none.
+
+\subsection{Generic positional concentration and finite gradient descent}
+\label{sec:generic}
+
+\begin{proposition}[Vanishing interior-bit sensitivity]
+\label{prop:concentration}
+In~\eqref{eq:native-iteration}, let
+\[
+  A=vMv^\top,\qquad
+  m=\operatorname{ReLU}\bigl((v+\mathbf{1}_{A>0}vD)W_1\bigr)W_2,
+  \qquad B_*=mMv^\top .
+\]
+If $A\ne0$ and $B_*\ne0$, flipping the middle bit at $k=\lfloor n/2\rfloor$ changes the terminal logit by at most $Cn^6e^{-cn^4}$, uniformly over all binary words of sufficiently large length $n$, for weight-dependent constants $C,c>0$. In particular, no strictly positive uniform all-length margin for parity is possible.
+\end{proposition}
+
+\begin{proof}
+Dividing the first-round scores by $n^4$ yields uniform convergence over indices and words to $A(i/n)^2$, which peaks at the right endpoint for $A>0$ and the left endpoint for $A<0$; in both cases the middle-site gap divided by $n^4$ approaches a positive limit ($3A/4$ or $-A/4$). Exponential concentration around the maximizing endpoint yields $a_1/n^2\to m$ uniformly, and repeating the same argument with $B_*$ suppresses the middle site exponentially in the second round.
+
+Flipping bit $k$ leaves the first query and all other keys/values unchanged; since context vectors have norm $O(n^2)$, the change in the first carry is $O(n^2e^{-c_1n^4})$. In the second round, changing site $k$ at fixed carry changes the output by $O(n^2e^{-c_2n^4})$, while updating the carry shifts scores by $O(n^2)$ times the carry difference. Applying $\|\operatorname{softmax}(u)-\operatorname{softmax}(z)\|_1\le 2\|u-z\|_\infty$, multiplying by the $O(n^2)$ values, and passing through the Lipschitz feed-forward and readout maps yields the $Cn^6e^{-cn^4}$ bound.
+\end{proof}
+
+To exclude exact all-length sign recognition (not merely uniform margins), I separate the zero-bias generic collapse from the fixed-query regime arising when the first ReLU layer is inactive under nonzero biases.
+
+\begin{lemma}[Generic constant-label collapse without biases]
+\label{lem:zero-bias}
+In the zero-bias submodel of~\eqref{eq:native-iteration} ($b_1=b_2=0$), for Lebesgue-almost every tuple of free matrices and readout direction $w$, the model assigns a single constant label to all binary words of sufficiently large length $n$.
+\end{lemma}
+
+\begin{proof}
+Almost everywhere, $A\ne 0$ and the leading preactivation coordinates $(v+\mathbf 1_{A>0}vD)W_1$ are nonzero. Whenever this first activation is nonzero, conditional on the remaining matrices $W_2$ maps it surjectively onto $m$, so $B_*=mMv^\top\ne 0$ almost everywhere; on each sign cell of $B_*$, the scaled second residual $a_1/n^2 + \mathbf 1_{B_*>0}vD$ again avoids zero ReLU coordinates almost everywhere. If the first ReLU is entirely inactive, $a_1=0$ makes the second head uniform with limiting scaled residual $vD/3$. In every case the second activation is eventually identically zero or has a nonzero $O(n^2)$ leading direction whose generic linear readout fixes the output sign independently of the word.
+\end{proof}
+
+\begin{lemma}[Fixed-query transition bound with trainable biases]
+\label{lem:fixed-query}
+Assume $r_{2j}(b)=r_{\mathrm{even}}+e_b$ at every even index $2j$ in~\eqref{eq:native-iteration}. If the first ReLU is inactive so that the second query is a fixed vector $b_2$, then for every $n$ the model makes at most $12d+3$ predicted-label transitions along the nested sequence of length-$n$ words having ones at the first $k$ even positions ($0\le k\le\lfloor n/2\rfloor$). In particular, it cannot recognize parity at all lengths.
+\end{lemma}
+
+\begin{proof}
+Write $Z(k)>0$ for the second softmax denominator and $P(k)$ for its unnormalized value numerator. Flipping the bit at position $2j$ increments $(Z,P)$ by
+\[
+  \Delta Z=(\rho-1)\omega_{2j},\qquad
+  \Delta P=\omega_{2j}\bigl[(\rho-1)U_{2j}(0)+\rho(e_1-e_0)\bigr]D,
+\]
+where $\omega_i=e^{b_2MU_i(0)^\top}>0$ and $\rho=e^{b_2M(e_1-e_0)^\top}>0$ are fixed. Clearing the positive denominator $Z(k)$, the hidden preactivation numerator is $(P(k)+Z(k)b_2)W_1+Z(k)b_1$, whose $k$-th increment equals $\omega_{2k}$ times a polynomial of degree at most two in $k$. Because a quadratic changes sign at most twice, each coordinate is monotone on at most three runs and crosses zero at most once per run, partitioning $\{0,\ldots,\lfloor n/2\rfloor\}$ into at most $3d+1$ constant-mask intervals. Within each interval, the cleared-denominator output logit numerator shares the same quadratic-increment property and changes sign at most three times, giving at most $3(3d+1)+3d=12d+3$ label transitions, whereas exact parity requires $\lfloor n/2\rfloor$ transitions.
+\end{proof}
+
+\begin{theorem}[Finite plain-gradient obstruction]
+\label{thm:finite-gd}
+In~\eqref{eq:native-iteration} with fixed $v\ne0,u$, bounded remainder, and $r_{2j}(b)=r_{\mathrm{even}}+e_b$ at even indices, initialize the free matrices and readout direction $w$ jointly absolutely continuously (with token embeddings either fixed or initialized jointly absolutely continuously) and all biases at zero. Perform finitely many exact-real plain GD or SGD updates on mean binary cross-entropy with prescribed step sizes $0\le\eta_t<1$ and finite batches of finite words (allowing countably many batch/step-size histories and a finite stopping time). With probability one, no finite iterate recognizes parity at every length.
+\end{theorem}
+
+\begin{proof}
+Fix a finite batch history and any sequence of ReLU activation masks, replacing each ReLU by its fixed diagonal mask so the composite update map extends real-analytically to the full parameter space. In the zero-bias submodel, near zero free weights, since $D=VO=O(\|\theta\|^2)$, the first feed-forward output is $O(\|\theta\|^2)$, the second is $O(\|\theta\|^4)$, and the logit is $O(\|\theta\|^5)$, so the loss Hessian vanishes at the origin and the analytic update Jacobian determinant equals $1$ there; hence it is nonzero almost everywhere.
+
+With trainable biases, consider the projected composite map onto the matrices and readout direction $w$ evaluated at the reference point where all matrices, $w$, and biases vanish. Along this reference trajectory only the scalar output bias $\beta_t$ evolves, leaving the matrix tangent coordinates unchanged, while the second-order logit expansion $\beta+b_2w$ gives the linearized $(w,b_2)$ step matrix
+\[
+  \begin{pmatrix}1&-\eta_t c_t\\-\eta_t c_t&1\end{pmatrix},
+  \qquad c_t=\sigma(\beta_t)-\overline y_t,\quad |c_t|\le1,
+\]
+where $\overline y_t$ is the batch mean label. Diagonalizing these commuting symmetric $2\times 2$ blocks in the $(1,\pm 1)^\top$ eigenbasis and using $b_2=0$ at initialization gives the derivative of final $w$ with respect to initial $w$ as the identity times
+\[
+  \frac12\left(\prod_t(1+\eta_t c_t)+\prod_t(1-\eta_t c_t)\right)>0.
+\]
+Combined with the identity block on the matrix tangent coordinates, this yields a real-analytic projected Jacobian minor that is not identically zero. Local inversion and countable subcovers pull null sets back to null sets for every mask history; taking the finite union over masks and countable union over step histories ensures that every iterate avoids the exceptional null sets of Proposition~\ref{prop:concentration} and Lemmas~\ref{lem:zero-bias}--\ref{lem:fixed-query}.
+\end{proof}

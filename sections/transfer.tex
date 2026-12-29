@@ -1,0 +1,94 @@
+\section{Beyond parity: boundary intervention, double dissociation, and learned period selection}
+\label{sec:transfer}
+
+Theorem~\ref{th:capacity} predicts a sharp architectural separation: a permutation-invariant reader over $L\ge3$ buckets retains only three folded phase classes, whereas an ordered reader preserves all $4L$ phases. The experiments below test both sides of this boundary, isolate the single-site $n=S=3$ failure mode, establish a reversed $L=3$ vs.\ $L=5$ double dissociation together with the four-mass pigeonhole obstruction, and evaluate discrete period selection over $L\in\{3,5\}$ from terminal labels alone. Every fit trains fresh weights from one terminal label per word on lengths $3$--$40$ (1,500 Adam updates, batch size 40, advancing support sizes $3,4,8,16$).
+
+\subsection{Unchanged symmetric geometry fails on modulo three}
+\label{sec:sym-mod3}
+
+As a direct test of the symmetric ceiling in Theorem~\ref{th:capacity}, I kept the exact parity architecture (\texttt{set8} with four masses, $L=3$ buckets, reciprocal normalization, and permutation-invariant pooling) and replaced only the scalar binary head with a three-way affine output and expected multiclass cross-entropy (291 trainable scalars). Across six balanced 16-symbol maps targeting $\sum_i \rho_{x_i}\bmod 3$, the six trained models achieve only $3{,}026/9{,}216=32.83\%$ accuracy on unseen lengths $223,224,447,448,895,896$ (256 words per length and model). Every fit exhibits both a verified length-3 strict counterexample and a pair of equal-$(n,S)$ words with opposite targets. By contrast, a noiseless $\mathbb F_3$ linear solver on the identical training tapes recovers all six role tables in 20--81 endpoint labels, showing that the failure is architectural rather than informational.
+
+\subsection{Ordered readers and the single-site boundary intervention}
+\label{sec:transfer-guard}
+
+Preserving bucket order opens twelve phases for $L=3$. I evaluate ordered readers on 36 matched training tapes: six ternary tapes identical to Section~\ref{sec:sym-mod3}, six fresh balanced maps each for $K=2,3,4$, and twelve hidden binary patterns $F(\sum_i m^*_{x_i}\bmod 12)$ where four symbols are assigned to each mass and $F$ assigns six zeros and six ones with least period $12$ (two reflection-symmetric). Neither the teacher masses nor $F$ is given to the learner.
+
+\paragraph{Discrete phase controls.}
+An explicit 12-row phase table indexed by $S\bmod 12$ succeeds on all 24 modular tapes and recovers every teacher mass and bit on all 12 hidden patterns (0/12 under random-label control), whereas a 3-row folded table indexed by $\min(S\bmod 4,4-(S\bmod 4))$ succeeds only on the 6 binary tapes.
+
+\paragraph{Continuous readers and boundary intervention.}
+Supplying raw ordered features $(3z-1,2(R-r_0))$ or $(\log(z)/\alpha,2(R-r_0))$ to a 48-unit $\tanh$ MLP fails on all 24 fits across the twelve ternary tapes (each has a verified short counterexample). Switching to the clipped relative log coordinates $x^{(3)}$ of~\eqref{eq:rel-log} (48 $\tanh$ units, $256+49K$ trainable scalars, no phase index or separate $R$ channel) resolves nearly every case, yet still leaves 14 of 36 unguarded fits failing.
+
+\begin{table}[t]
+\centering\small
+\caption{Certified all-length fits ($n\ge3$, radius $1/50$) on 36 matched $L=3$ tapes. The middle column adds only site $i=0$ to the second softmax at inference without changing any learned weight from the first column. The last column trains and evaluates with both guards.}
+\label{tab:guard}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Task & No guards & Left at inference & Both throughout\\
+\midrule
+Binary roles & 6/6 & 6/6 & 6/6\\
+Ternary, original tapes & 5/6 & 6/6 & 6/6\\
+Ternary, fresh tapes & 4/6 & 6/6 & 6/6\\
+Four classes & 0/6 & 6/6 & 6/6\\
+Hidden binary pattern & 7/12 & 12/12 & 12/12\\
+\midrule
+Total & 22/36 & 36/36 & 36/36\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:guard} confirms the exact mechanism of Theorem~\ref{th:guard}: every one of the 14 unguarded failures occurs solely at $n=S=3$, where clipping maps the unguarded input onto the phase-$4$ prototype $(-1,1,-1)$. The failure counts track mass-$1$ usage directly. None of the six binary fits assign mass $1$ (using $\{2,4\}$ or $\{3,4\}$), while ternary fits use mass $1$ occasionally ($1/6$ original, $2/6$ fresh). Four-class fits must use all four masses and distinguish phases $3$ and $4$, so all six unguarded fits fail; similarly, all twelve hidden-pattern fits recover mass $1$ and fail precisely on the five patterns with $F(3)\ne F(4)$. Adding position $i=0$ at inference without a single extra gradient step repairs all 14 failed networks ($36/36$ certified). Across all 72 left-guarded networks (the 36 repaired at inference plus the 36 trained with both guards, each audited with only the left guard at perturbation radius $1/50$), the smallest certified true-minus-rival margin exceeds $2.13$. (On the twelve full-period patterns, the active learner of Proposition~\ref{prop:identify} recovers both tables in 42--126 chosen queries of length at most $14$.)
+
+\subsection{Pre-specified \texorpdfstring{$L=3$}{L=3} replication}
+\label{sec:transfer-holdout}
+
+With the single-left-guard architecture, seeds, and radius-$1/50$ criterion fixed in advance, I ran 48 fresh fits with no reused tapes: eight maps each for $K\in\{2,3,4,5\}$ and sixteen new hidden binary patterns (fifteen of least period $12$, one of period $6$, all retained). Because $5\nmid 12$, the eight modulo-5 tasks serve as negative controls.
+
+\begin{table}[t]
+\centering\small
+\caption{Pre-specified single-left-guard $L=3$ replication on 48 fresh tapes. Certification requires a strictly positive margin throughout every reachable radius-$1/50$ prototype box; every modulo-5 fit has a strict length-3 counterexample.}
+\label{tab:replication}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Target & Certified & Strict counterexample & Unresolved\\
+\midrule
+Sum modulo 2 & 8 & 0 & 0\\
+Sum modulo 3 & 8 & 0 & 0\\
+Sum modulo 4 & 8 & 0 & 0\\
+Sum modulo 5 (control) & 0 & 8 & 0\\
+Hidden binary pattern & 16 & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As Table~\ref{tab:replication} reports, all 40 positive models pass radius-$1/50$ interval certification for every $n\ge3$ (smallest gap $>4.76$), all 16 hidden-pattern models recover the exact teacher masses, and all 8 modulo-5 controls fail at length $3$.
+
+\subsection{Double dissociation (\texorpdfstring{$L=3$ vs.\ $L=5$}{L=3 vs. L=5}), pigeonhole control, and learned period selection}
+\label{sec:period-study}
+
+A natural objection to $L=3$ alone is that the period $4L=12$ is wired into the positional carrier and tested only in one direction ($K\in\{2,3,4\}$ pass, $K=5$ fails). Theorem~\ref{th:capacity} and the generalized Theorem~\ref{th:guard} yield two sharper, falsifiable predictions:
+\begin{enumerate}
+\item \textbf{Pigeonhole vs.\ period obstruction.} Moving to $L=5$ ($4L=20$ phases) satisfies $5\mid 20$, yet by Proposition~\ref{prop:risk-gap}(3) a five-role surjective $\mathbb Z/5\mathbb Z$ task still fails under a four-mass palette ($B=4<5$). Across eight fresh $L=5$ fits on balanced five-role modulo-5 maps, $0/8$ pass certification and all $8/8$ exhibit strict length-3 counterexamples. To isolate the pure period divisibility law across $K\in\{2,3,4,5,7\}$, I assign balanced roles $\{0,\ldots,K-1\}$ for $K\in\{2,3,4\}$ and the four nonzero residues $\{1,2,3,4\}\subset\mathbb Z/K\mathbb Z$ (four symbols each) for $K\in\{5,7\}$, keeping all $K$ output classes reachable on $n\ge3$ while removing the four-mass pigeonhole blockage. Theorem~\ref{th:capacity} then predicts an exact reversal: $L=3$ ($12$ phases) solves $K\in\{2,3,4\}$ and fails $K\in\{5,7\}$, whereas $L=5$ ($20$ phases) solves $K\in\{2,4,5\}$ and fails $K\in\{3,7\}$.
+\item \textbf{Learned period selection.} Under exact joint marginalization over $L\in\{3,5\}$ (Section~\ref{sec:method-period}), a single learner trained purely from terminal labels should automatically select $L=3$ on modulo-3 tasks, select $L=5$ on modulo-5 tasks, solve all four realizable moduli $K\in\{2,3,4,5\}$, and still fail the out-of-family negative control $K=7$ ($7\nmid 12$ and $7\nmid 20$).
+\end{enumerate}
+
+To test both predictions cleanly, four arms were trained on the exact same 40 fresh terminal-label tapes (eight seeds each for $K\in\{2,3,4,5,7\}$, left boundary guard throughout): fixed $L=3$, fixed $L=5$, shared-table learned period $L\in\{3,5\}$, and non-starving parallel-branch learned period $L\in\{3,5\}$. Every fitted model was audited by the general-$L$ 45-digit outward-rounded Decimal verifier at perturbation radius $1/50$.
+
+\begin{table}[t]
+\centering\small
+\caption{General-$L$ double dissociation ($L=3$ vs.\ $L=5$) and learned period selection ($L\in\{3,5\}$) across 40 paired fresh tapes (eight seeds per modulus, left guard). Entries report certified fits out of $8$ at radius $1/50$; every non-certified fit has a verified strict length-3 counterexample. Parentheses show selected period counts $(\#L{=}3,\,\#L{=}5)$ among certified fits.}
+\label{tab:period-study}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model arm & Mod 2 & Mod 3 & Mod 4 & Mod 5 & Mod 7 (control)\\
+\midrule
+Fixed $L=3$ (12 phases) & 8/8 & \textbf{8/8} & 8/8 & 0/8 & 0/8\\
+Fixed $L=5$ (20 phases) & 8/8 & 0/8 & 8/8 & \textbf{8/8} & 0/8\\
+Learned $L\in\{3,5\}$, shared table & 8/8 {\scriptsize(3,\,5)} & 8/8 {\scriptsize(8,\,0)} & 8/8 {\scriptsize(8,\,0)} & 5/8 {\scriptsize(0,\,5)} & 0/8\\
+Learned $L\in\{3,5\}$, parallel branches & \textbf{8/8} {\scriptsize(2,\,6)} & \textbf{8/8} {\scriptsize(8,\,0)} & \textbf{8/8} {\scriptsize(6,\,2)} & \textbf{8/8} {\scriptsize(0,\,8)} & 0/8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:period-study} confirms both predictions. Fixed $L=3$ certifies $24/24$ fits on $K\in\{2,3,4\}$ (minimum radius-$1/50$ gaps $5.65, 5.72, 6.20$) and fails $16/16$ on $K\in\{5,7\}$, whereas fixed $L=5$ reverses the $3$-vs.-$5$ split completely, certifying $24/24$ on $K\in\{2,4,5\}$ (minimum gaps $4.17, 4.23, 3.70$) and failing $16/16$ on $K\in\{3,7\}$. Under the shared-table mixture, $29/32$ positive fits pass ($8/8$ on mod 2, 3, 4 and $5/8$ on mod 5, min gaps $3.32$--$6.27$); in the three failed mod-5 runs, the $L=3$ branch lowers early training loss faster, driving $q_5(\gamma)$ near zero and starving the $L=5$ branch gradient. Decoupling the candidate branches (\emph{parallel branches}) eliminates starvation completely: \textbf{32/32 positive fits are certified for all lengths $n\ge3$} (minimum radius-$1/50$ gaps $4.21, 5.72, 4.77, 3.94$ for $K=2,3,4,5$), automatically selecting $L=3$ on $8/8$ modulo-3 runs and $L=5$ on $8/8$ modulo-5 runs, while failing $8/8$ on the impossible modulo-7 control. All 109 certified discrete-phase records in Table~\ref{tab:period-study} are included in the formal-verification export described in the Artifacts section.
